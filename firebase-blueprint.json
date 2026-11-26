@@ -1,0 +1,134 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "SUDAN AI user profile, plan, daily quota counters, and UI preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "description": "Google account email" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "photoUrl": { "type": "string", "description": "Optional Google profile photo URL" },
+        "plan": { "type": "string", "enum": ["free", "pro", "enterprise"], "description": "Subscription plan tier" },
+        "role": { "type": "string", "enum": ["user", "admin"], "description": "RBAC role" },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"], "description": "Account status" },
+        "dailyChatCount": { "type": "integer", "description": "Daily chat prompts used" },
+        "dailyImageCount": { "type": "integer", "description": "Daily image generations used" },
+        "dailyChatLimit": { "type": "integer", "description": "Daily chat prompt limit" },
+        "dailyImageLimit": { "type": "integer", "description": "Daily image generation limit" },
+        "totalRequests": { "type": "integer", "description": "Lifetime AI requests" },
+        "lastUsageDate": { "type": "string", "description": "YYYY-MM-DD UTC date of daily counter" },
+        "language": { "type": "string", "enum": ["ar", "en"], "description": "Preferred UI language" },
+        "themeMode": { "type": "string", "enum": ["dark", "light"], "description": "Preferred UI theme" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "email", "displayName", "plan", "role", "accountStatus",
+        "dailyChatCount", "dailyImageCount", "dailyChatLimit", "dailyImageLimit",
+        "totalRequests", "lastUsageDate", "language", "themeMode", "createdAt", "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin role assignment record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Admin UID" },
+        "email": { "type": "string", "description": "Admin email" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["userId", "email", "createdAt"]
+    },
+    "ChatSession": {
+      "title": "ChatSession",
+      "description": "AI conversation session belonging to a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID" },
+        "title": { "type": "string", "description": "Conversation title" },
+        "mode": { "type": "string", "enum": ["chat", "code", "reasoning", "translate"], "description": "Assistant mode" },
+        "lastMessagePreview": { "type": "string", "description": "Latest message preview" },
+        "messageCount": { "type": "integer", "description": "Total messages in session" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["userId", "title", "mode", "lastMessagePreview", "messageCount", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message inside a user chat session.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID" },
+        "sessionId": { "type": "string", "description": "Parent session ID" },
+        "sender": { "type": "string", "enum": ["user", "model"], "description": "Message author" },
+        "text": { "type": "string", "description": "Message text content" },
+        "hasImage": { "type": "boolean", "description": "Whether message included an image" },
+        "attachmentName": { "type": "string", "description": "Optional attached file name" },
+        "modelUsed": { "type": "string", "description": "Optional Gemini model ID used" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["userId", "sessionId", "sender", "text", "hasImage", "createdAt"]
+    },
+    "StudioCreation": {
+      "title": "StudioCreation",
+      "description": "Saved studio creation (image prompt, video storyboard, music lyrics/prompt, code snippet).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID" },
+        "studioType": { "type": "string", "enum": ["image", "video", "music", "code"], "description": "Studio category" },
+        "title": { "type": "string", "description": "Creation title" },
+        "prompt": { "type": "string", "description": "User prompt" },
+        "outputText": { "type": "string", "description": "Generated output text or metadata" },
+        "style": { "type": "string", "description": "Selected style or language" },
+        "status": { "type": "string", "enum": ["completed", "api_required", "failed"], "description": "Execution status" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["userId", "studioType", "title", "prompt", "outputText", "style", "status", "createdAt"]
+    },
+    "ServiceIntegration": {
+      "title": "ServiceIntegration",
+      "description": "AI service integration status managed by administrators.",
+      "type": "object",
+      "properties": {
+        "serviceKey": { "type": "string", "description": "Service identifier" },
+        "displayNameEn": { "type": "string", "description": "English display name" },
+        "displayNameAr": { "type": "string", "description": "Arabic display name" },
+        "provider": { "type": "string", "description": "Provider name" },
+        "connected": { "type": "boolean", "description": "Whether backend integration is active" },
+        "enabled": { "type": "boolean", "description": "Whether feature is enabled by admin" },
+        "endpointNote": { "type": "string", "description": "Status or integration note" },
+        "updatedBy": { "type": "string", "description": "Admin UID who last updated" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["serviceKey", "displayNameEn", "displayNameAr", "provider", "connected", "enabled", "endpointNote", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile, usage limits, and subscription plan."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Explicit admin access control records."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ChatSession" },
+      "description": "User AI chat sessions."
+    },
+    "/users/{userId}/sessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages in a user AI chat session."
+    },
+    "/users/{userId}/creations/{creationId}": {
+      "schema": { "$ref": "#/entities/StudioCreation" },
+      "description": "User creative studio history (image, video, music, code)."
+    },
+    "/service_integrations/{serviceId}": {
+      "schema": { "$ref": "#/entities/ServiceIntegration" },
+      "description": "AI service connection statuses managed by admins."
+    }
+  }
+}
