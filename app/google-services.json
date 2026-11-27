@@ -1,45 +1,36 @@
 {
   "project_info": {
-    "project_number": "947948377858",
-    "project_id": "sudan-ai-1c5a5",
-    "storage_bucket": "sudan-ai-1c5a5.firebasestorage.app"
+    "project_number": "237222890930",
+    "project_id": "sudan-ai-apk",
+    "storage_bucket": "sudan-ai-apk.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:947948377858:android:45afb6f2180dd2d786d41b",
+        "mobilesdk_app_id": "1:237222890930:android:1723058dd63495ccdde8ab",
         "android_client_info": {
-          "package_name": "com.aistudio.sudanai"
+          "package_name": "com.aistudio.sudanai.kxzqvm"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "237222890930-vspeesf2b60lh4mbuq5pnqs76fn524r4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
-          "current_key": "AIzaSyANNfF6daXLD6k1TkkyWHMHlZzjDHty2jU"
+          "current_key": "AIzaSyB1Jytb6fF60w3Pg3j8bRs8yYashJ6jZoY"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:947948377858:android:362093fd264e614186d41b",
-        "android_client_info": {
-          "package_name": "com.example"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyANNfF6daXLD6k1TkkyWHMHlZzjDHty2jU"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "237222890930-vspeesf2b60lh4mbuq5pnqs76fn524r4.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
