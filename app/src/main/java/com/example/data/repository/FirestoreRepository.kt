@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.R
 import com.example.core.config.Constants
 import com.example.core.firebase.OperationType
+import com.example.core.firebase.PendingAuthProfile
 import com.example.core.firebase.handleFirestoreError
 import com.example.core.model.AppAnnouncement
 import com.example.core.model.AppLanguage
@@ -82,6 +83,7 @@ class FirestoreRepository(
                 isNewUser = true
                 val email = firebaseUser.email.orEmpty()
                 val displayName = firebaseUser.displayName?.takeIf { it.isNotBlank() }
+                    ?: PendingAuthProfile.consumePendingDisplayName(email)
                     ?: email.substringBefore("@").ifBlank { "Sudan AI User" }
                 val isBootstrapAdmin = firebaseUser.isEmailVerified &&
                     email.equals("mr7853026@gmail.com", ignoreCase = true)

@@ -89,6 +89,8 @@ import com.example.ui.viewmodel.AdminViewModel
 @Composable
 fun ProfileScreen(
     userProfile: UserProfile?,
+    firebaseUserEmail: String = "",
+    firebaseUserName: String = "",
     currentLanguage: AppLanguage,
     currentThemeMode: AppThemeMode,
     unreadNotificationCount: Int = 0,
@@ -157,8 +159,14 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val effectiveEmail = userProfile?.email?.ifBlank { firebaseUserEmail } ?: firebaseUserEmail
+                        val effectiveName = userProfile?.displayName?.ifBlank {
+                            firebaseUserName.ifBlank { effectiveEmail.substringBefore("@") }
+                        } ?: firebaseUserName.ifBlank {
+                            effectiveEmail.substringBefore("@").ifBlank { "Sudan AI User" }
+                        }
                         Text(
-                            text = userProfile?.displayName ?: "Sudan AI User",
+                            text = effectiveName,
                             style = MaterialTheme.typography.titleLarge
                         )
                         if (userProfile?.isAdminUser() == true) {
@@ -171,7 +179,7 @@ fun ProfileScreen(
                         }
                     }
                     Text(
-                        text = userProfile?.email.orEmpty(),
+                        text = userProfile?.email?.ifBlank { firebaseUserEmail } ?: firebaseUserEmail,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -522,20 +530,50 @@ fun ProfileScreen(
             }
         }
 
-        // Sign Out
-        OutlinedButton(
-            onClick = {
-                signOut(credentialManager = credentialManager, scope = scope)
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .testTag("sign_out_button"),
-            shape = RoundedCornerShape(14.dp)
+        // Account Session & Sign Out (Settings)
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
         ) {
-            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(strings.signOutLabel)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = strings.settingsAccountSectionTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                val activeEmail = userProfile?.email?.ifBlank { firebaseUserEmail } ?: firebaseUserEmail
+                if (activeEmail.isNotBlank()) {
+                    Text(
+                        text = activeEmail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        signOut(credentialManager = credentialManager, scope = scope)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("sign_out_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(strings.signOutLabel, fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }

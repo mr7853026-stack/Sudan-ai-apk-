@@ -1,6 +1,8 @@
 package com.example
 
 import com.example.core.config.Constants
+import com.example.core.firebase.PendingAuthProfile
+import com.example.core.firebase.isValidEmailAddress
 import com.example.core.i18n.ArabicStrings
 import com.example.core.i18n.EnglishStrings
 import com.example.core.i18n.stringsFor
@@ -103,5 +105,19 @@ class ExampleUnitTest {
         assertTrue(prefs.isCategoryEnabled(NotificationCategory.WELCOME))
         assertFalse(prefs.isCategoryEnabled(NotificationCategory.DAILY_RESET))
         assertFalse(prefs.isCategoryEnabled(NotificationCategory.APP_UPDATE))
+    }
+
+    @Test
+    fun `email validation and pending sign-up displayName handoff behave correctly`() {
+        assertTrue(isValidEmailAddress("user@sudanai.sd"))
+        assertTrue(isValidEmailAddress("  jamal.dev+1@example.com  "))
+        assertFalse(isValidEmailAddress(""))
+        assertFalse(isValidEmailAddress("invalid-email"))
+        assertFalse(isValidEmailAddress("user@domain"))
+
+        PendingAuthProfile.setPendingDisplayName("Jamal@Example.com", "Jamal Al-Huda")
+        assertEquals(null, PendingAuthProfile.consumePendingDisplayName("other@example.com"))
+        assertEquals("Jamal Al-Huda", PendingAuthProfile.consumePendingDisplayName("jamal@example.com"))
+        assertEquals(null, PendingAuthProfile.consumePendingDisplayName("jamal@example.com"))
     }
 }

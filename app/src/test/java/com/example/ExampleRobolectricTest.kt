@@ -24,6 +24,7 @@ import com.example.core.i18n.EnglishStrings
 import com.example.core.i18n.LocalSudanStrings
 import com.example.core.i18n.stringsFor
 import com.example.core.model.AppLanguage
+import com.example.core.model.AppThemeMode
 import com.example.core.model.NotificationCategory
 import com.example.core.model.NotificationPreferences
 import com.example.core.model.SubscriptionPlan
@@ -31,6 +32,7 @@ import com.example.core.model.UserNotification
 import com.example.core.model.UserProfile
 import com.example.core.notifications.NotificationPreferencesStore
 import com.example.core.notifications.SudanAiNotificationBitmap
+import com.example.ui.account.ProfileScreen
 import com.example.ui.auth.AuthScreen
 import com.example.ui.components.SudanSplashScreen
 import com.example.ui.components.VipUpgradeDialog
@@ -101,8 +103,70 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Sudan AI").assertIsDisplayed()
         composeTestRule.onNodeWithText(ArabicStrings.slogan).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("auth_tab_signin").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("auth_tab_signup").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("auth_email_input").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("auth_password_input").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("email_auth_submit_button").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("google_sign_in_button").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText(Constants.DEVELOPER_CREDIT_BADGE).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `auth screen supports sign-up tab toggle and validates email and password inputs`() {
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Ltr,
+                LocalSudanStrings provides EnglishStrings
+            ) {
+                SudanAiTheme(darkTheme = true) {
+                    AuthScreen(
+                        currentLanguage = AppLanguage.EN,
+                        onLanguageChange = {},
+                        onAuthSuccess = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        // Validate sign-in client error on invalid email
+        composeTestRule.onNodeWithTag("auth_email_input").performScrollTo().performTextInput("bad-email")
+        composeTestRule.onNodeWithTag("email_auth_submit_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("auth_error_banner").performScrollTo().assertIsDisplayed()
+
+        // Switch to Create Account mode and verify Full Name & Confirm Password appear
+        composeTestRule.onNodeWithTag("auth_tab_signup").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("auth_name_input").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("auth_confirm_password_input").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `settings profile screen displays active email and sign out button`() {
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                LocalSudanStrings provides ArabicStrings
+            ) {
+                SudanAiTheme(darkTheme = true) {
+                    ProfileScreen(
+                        userProfile = null,
+                        firebaseUserEmail = "jamal@sudanai.sd",
+                        firebaseUserName = "Jamal",
+                        currentLanguage = AppLanguage.AR,
+                        currentThemeMode = AppThemeMode.DARK,
+                        onLanguageChange = {},
+                        onThemeChange = {},
+                        onOpenAdmin = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Jamal").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sign_out_button").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText(ArabicStrings.signOutLabel).assertIsDisplayed()
     }
 
     @Test

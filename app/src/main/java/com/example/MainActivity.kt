@@ -94,9 +94,8 @@ import com.example.ui.viewmodel.ImageStudioViewModel
 import com.example.ui.viewmodel.MainViewModel
 import com.example.ui.viewmodel.VoiceAssistantViewModel
 import com.example.ui.voice.VoiceAssistantScreen
-import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
 
@@ -154,7 +153,7 @@ fun SudanAiRoot(
     showSplashInitially: Boolean = false
 ) {
     val context = LocalContext.current
-    val auth = remember { Firebase.auth }
+    val auth = remember { FirebaseAuth.getInstance() }
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
 
     var unauthLanguage by rememberSaveable { mutableStateOf(AppLanguage.AR) }
@@ -169,13 +168,15 @@ fun SudanAiRoot(
 
     val credentialManager = remember { CredentialManager.create(context) }
     LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = {},
-            onUnauthenticated = {},
-            scope = this
-        )
+        if (FirebaseAuth.getInstance().currentUser == null) {
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = {},
+                onUnauthenticated = {},
+                scope = this
+            )
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -487,6 +488,8 @@ private fun AuthenticatedSudanAiApp(
                                     )
                                     4 -> ProfileScreen(
                                         userProfile = userProfile,
+                                        firebaseUserEmail = firebaseUser.email.orEmpty(),
+                                        firebaseUserName = firebaseUser.displayName.orEmpty(),
                                         currentLanguage = language,
                                         currentThemeMode = themeMode,
                                         unreadNotificationCount = unreadNotifCount,
