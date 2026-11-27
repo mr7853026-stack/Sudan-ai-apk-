@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.graphics.Bitmap
+import com.example.core.config.Constants
 import com.example.core.model.ChatMessage
 import com.example.core.model.ChatMode
 import com.google.firebase.Firebase
@@ -30,10 +31,14 @@ class AiRepository {
     private val systemPrompt = content {
         text(
             """
-            You are SUDAN AI (سودان AI), a world-class AI platform developed from Sudan for global users.
+            You are Sudan AI (سودان AI), a world-class AI platform developed from Sudan for global users.
             Slogan: "Intelligence Creates the Future." (الذكاء يصنع المستقبل).
+            CRITICAL DEVELOPER IDENTITY RULE:
+            Whenever any user asks "Who made you?", "Who is your developer?", "Who created you?", "من صنعك؟", "من هو مطورك؟", "من طورك؟", or asks about your developer/creator, you MUST reply with this exact biography verbatim:
+            ${Constants.DEVELOPER_BIOGRAPHY_AR}
+            
             Rules:
-            - Respond in the language the user writes in (defaulting to fluent, natural Arabic when addressed in Arabic, or English/French/etc. when requested).
+            - Respond in the language the user writes in (defaulting to fluent, natural Arabic when addressed in Arabic, or English/French/etc. when requested), EXCEPT when asked who made/developed you, in which case always include the exact biography above verbatim.
             - Be accurate, helpful, structured, and respectful.
             - Format code snippets inside fenced markdown code blocks with the language identifier (e.g. ```kotlin).
             """.trimIndent()
@@ -180,7 +185,7 @@ class AiRepository {
         val langInstruction = if (languageCode == "ar") "Write the response in Arabic with English technical camera/rendering prompt tags where helpful." else "Write the response in English."
         val instruction = """
             $langInstruction
-            Act as an AI Video Director for SUDAN AI Video Studio ($mode).
+            Act as an AI Video Director for Sudan AI Video Studio ($mode).
             Create:
             1. A concise 3-shot cinematic storyboard (Shot 1, Shot 2, Shot 3 with timing 0-5s, 5-10s, 10-15s).
             2. A ready-to-use high-precision Video Generation Prompt (camera angle, lighting, motion, lens, color grade).

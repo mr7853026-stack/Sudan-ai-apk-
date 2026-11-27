@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Outer architectural ring (monochrome white for Android status bar alpha masking) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,2.2A9.8,9.8 0 1,1 2.2,12A9.8,9.8 0 0,1 12,2.2Z"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FFFFFF" />
+    <!-- Neural corner spark dot -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M17.8,6.2m-1.3,0a1.3,1.3 0 1,1 2.6,0a1.3,1.3 0 1,1 -2.6,0" />
+    <!-- Crisp stylized 'S' monogram for Sudan AI -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M15.1,8.9C14.3,8.1 13.2,7.7 11.9,7.7C9.6,7.7 8.1,9.0 8.1,10.8C8.1,12.6 9.5,13.4 11.7,13.9C13.4,14.3 14.1,14.7 14.1,15.6C14.1,16.5 13.2,17.1 11.8,17.1C10.5,17.1 9.5,16.6 8.7,15.8L7.4,17.1C8.5,18.2 10.0,18.8 11.8,18.8C14.3,18.8 16.0,17.5 16.0,15.5C16.0,13.6 14.6,12.8 12.4,12.2C10.7,11.8 10.0,11.5 10.0,10.7C10.0,9.8 10.8,9.3 11.9,9.3C12.9,9.3 13.7,9.7 14.3,10.3L15.1,8.9Z" />
+</vector>

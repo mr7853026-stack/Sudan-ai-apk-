@@ -2,23 +2,43 @@ package com.example
 
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
+import com.example.core.ads.AdMobBannerBar
+import com.example.core.config.Constants
 import com.example.core.i18n.ArabicStrings
 import com.example.core.i18n.EnglishStrings
 import com.example.core.i18n.LocalSudanStrings
 import com.example.core.i18n.stringsFor
 import com.example.core.model.AppLanguage
+import com.example.core.model.NotificationCategory
+import com.example.core.model.NotificationPreferences
 import com.example.core.model.SubscriptionPlan
+import com.example.core.model.UserNotification
+import com.example.core.model.UserProfile
+import com.example.core.notifications.NotificationPreferencesStore
+import com.example.core.notifications.SudanAiNotificationBitmap
 import com.example.ui.auth.AuthScreen
+import com.example.ui.components.SudanSplashScreen
+import com.example.ui.components.VipUpgradeDialog
+import com.example.ui.notifications.NotificationCenterScreen
 import com.example.ui.theme.SudanAiTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,18 +53,33 @@ class ExampleRobolectricTest {
     val composeTestRule = createComposeRule()
 
     @Test
-    fun `app name matches SUDAN AI`() {
+    fun `app name matches Sudan AI`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
-        assertEquals("SUDAN AI", appName)
+        assertEquals("Sudan AI", appName)
     }
 
     @Test
     fun `localization defaults to Arabic RTL and switches to English LTR`() {
         assertEquals(ArabicStrings, stringsFor(AppLanguage.AR))
         assertEquals(EnglishStrings, stringsFor(AppLanguage.EN))
-        assertEquals(25L, SubscriptionPlan.FREE.dailyChatLimit)
-        assertEquals(250L, SubscriptionPlan.PRO.dailyChatLimit)
+        assertEquals(10L, SubscriptionPlan.FREE.dailyChatLimit)
+        assertEquals(Constants.VIP_DAILY_CHAT_LIMIT, SubscriptionPlan.PRO.dailyChatLimit)
+    }
+
+    @Test
+    fun `notification bitmap and preferences store operate cleanly`() {
+        val bitmap = SudanAiNotificationBitmap.getBrandLogoBitmap()
+        assertEquals(192, bitmap.width)
+        assertEquals(192, bitmap.height)
+        assertFalse(bitmap.isRecycled)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = NotificationPreferencesStore(context)
+        assertTrue(store.current().batteryEfficientSchedule)
+        store.setCategoryEnabled(NotificationCategory.APP_UPDATE, false)
+        assertFalse(store.current().appUpdatesEnabled)
+        store.setCategoryEnabled(NotificationCategory.APP_UPDATE, true)
     }
 
     @Test
@@ -64,8 +99,169 @@ class ExampleRobolectricTest {
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("SUDAN AI").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sudan AI").assertIsDisplayed()
         composeTestRule.onNodeWithText(ArabicStrings.slogan).performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("google_sign_in_button").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText(Constants.DEVELOPER_CREDIT_BADGE).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `splash screen renders Sudan AI branding and developer credit footer`() {
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                LocalSudanStrings provides ArabicStrings
+            ) {
+                SudanAiTheme(darkTheme = true) {
+                    SudanSplashScreen()
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Sudan AI").assertIsDisplayed()
+        composeTestRule.onNodeWithText(Constants.DEVELOPER_CREDIT_BADGE).assertIsDisplayed()
+    }
+
+    @Test
+    fun `vip upgrade dialog renders rewarded ad button, copy button, and validates code submission`() {
+        var submittedCode: String? = null
+        var rewardedAdClicked = false
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Ltr,
+                LocalSudanStrings provides EnglishStrings
+            ) {
+                SudanAiTheme(darkTheme = true) {
+                    VipUpgradeDialog(
+                        isOutOfMessages = true,
+                        onDismiss = {},
+                        onActivateCode = { code, _, _ ->
+                            submittedCode = code
+                        },
+                        onWatchRewardedAd = {
+                            rewardedAdClicked = true
+                        }
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("vip_upgrade_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("watch_rewarded_ad_button").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("watch_rewarded_ad_button").performClick()
+        assertTrue(rewardedAdClicked)
+
+        composeTestRule.onNodeWithTag("copy_account_contact_button").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("vip_code_input").performScrollTo().performTextInput("JAMAL-VIP-2026")
+        composeTestRule.onNodeWithTag("activate_vip_code_button").performScrollTo().performClick()
+        assertEquals("JAMAL-VIP-2026", submittedCode)
+    }
+
+    @Test
+    fun `admob banner hides for VIP users and renders for free users`() {
+        var isVipState by mutableStateOf(true)
+        composeTestRule.setContent {
+            SudanAiTheme(darkTheme = true) {
+                AdMobBannerBar(isVip = isVipState)
+            }
+        }
+        composeTestRule.waitForIdle()
+        assertTrue(composeTestRule.onAllNodesWithTag("admob_banner_bar").fetchSemanticsNodes().isEmpty())
+
+        isVipState = false
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admob_banner_bar").assertIsDisplayed()
+    }
+
+    @Test
+    fun `notification center hides ads for VIP users and renders matte black emerald UI`() {
+        val promoText = "Upgrade to Sudan AI VIP"
+        val vipNotifications = listOf(
+            UserNotification(
+                id = "n1",
+                userId = "u1",
+                category = NotificationCategory.VIP_ACTIVATION.key,
+                title = EnglishStrings.notifVipTitle,
+                body = EnglishStrings.notifVipBody,
+                promoNote = promoText,
+                isVipAdFree = true,
+                isRead = false,
+                targetTab = 4
+            )
+        )
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Ltr,
+                LocalSudanStrings provides EnglishStrings
+            ) {
+                SudanAiTheme(darkTheme = true) {
+                    NotificationCenterScreen(
+                        notifications = vipNotifications,
+                        preferences = NotificationPreferences(),
+                        userProfile = UserProfile(userId = "u1", plan = "pro"),
+                        onBack = {},
+                        onMarkRead = {},
+                        onMarkAllRead = {},
+                        onDeleteNotification = {},
+                        onNavigateToTab = {},
+                        onToggleCategory = { _, _ -> },
+                        onToggleBatterySchedule = {},
+                        onTriggerSampleNotification = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("S – Sudan AI").assertIsDisplayed()
+        composeTestRule.onNodeWithText(EnglishStrings.notifVipTitle).assertIsDisplayed()
+        assertTrue(composeTestRule.onAllNodesWithText(promoText).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `notification center shows promo note for free users and exposes settings tab`() {
+        val promoText = EnglishStrings.notifFreePromoNote
+        val freeNotifications = listOf(
+            UserNotification(
+                id = "n2",
+                userId = "u2",
+                category = NotificationCategory.DAILY_RESET.key,
+                title = EnglishStrings.notifDailyResetTitle,
+                body = EnglishStrings.notifDailyResetBodyFree,
+                promoNote = promoText,
+                isVipAdFree = false,
+                isRead = false,
+                targetTab = 0
+            )
+        )
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Ltr,
+                LocalSudanStrings provides EnglishStrings
+            ) {
+                SudanAiTheme(darkTheme = true) {
+                    NotificationCenterScreen(
+                        notifications = freeNotifications,
+                        preferences = NotificationPreferences(),
+                        userProfile = UserProfile(userId = "u2", plan = "free"),
+                        onBack = {},
+                        onMarkRead = {},
+                        onMarkAllRead = {},
+                        onDeleteNotification = {},
+                        onNavigateToTab = {},
+                        onToggleCategory = { _, _ -> },
+                        onToggleBatterySchedule = {},
+                        onTriggerSampleNotification = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(promoText).assertIsDisplayed()
+        composeTestRule.onNodeWithText(EnglishStrings.notifTabSettings).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(EnglishStrings.batteryEfficientTitle).assertIsDisplayed()
     }
 }

@@ -22,10 +22,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -44,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,12 +69,21 @@ import com.example.core.firebase.signOut
 import com.example.core.i18n.LocalSudanStrings
 import com.example.core.model.AppLanguage
 import com.example.core.model.AppThemeMode
+import com.example.core.model.NotificationCategory
 import com.example.core.model.ServiceIntegration
 import com.example.core.model.SubscriptionPlan
 import com.example.core.model.UiState
 import com.example.core.model.UserProfile
+import com.example.ui.components.DeveloperCreditBadge
+import com.example.ui.components.GlowingEmeraldBadge
+import com.example.ui.components.NotificationBellButton
 import com.example.ui.components.SudanLogoAvatar
+import com.example.ui.theme.BrandEmeraldGlow
+import com.example.ui.theme.BrandEmeraldGreen
+import com.example.ui.theme.BrandMatteBlack
 import com.example.ui.theme.SudanGold
+import com.example.ui.theme.TextPrimaryDark
+import com.example.ui.theme.TextSecondaryDark
 import com.example.ui.viewmodel.AdminViewModel
 
 @Composable
@@ -76,8 +91,11 @@ fun ProfileScreen(
     userProfile: UserProfile?,
     currentLanguage: AppLanguage,
     currentThemeMode: AppThemeMode,
+    unreadNotificationCount: Int = 0,
     onLanguageChange: (AppLanguage) -> Unit,
     onThemeChange: (AppThemeMode) -> Unit,
+    onOpenNotifications: () -> Unit = {},
+    onOpenVipUpgrade: () -> Unit = {},
     onOpenAdmin: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -94,7 +112,19 @@ fun ProfileScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(strings.profileTitle, style = MaterialTheme.typography.headlineSmall)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(strings.profileTitle, style = MaterialTheme.typography.headlineSmall)
+            NotificationBellButton(
+                unreadCount = unreadNotificationCount,
+                contentDescription = strings.notificationsTitle,
+                onClick = onOpenNotifications,
+                modifier = Modifier.testTag("profile_notifications_bell")
+            )
+        }
 
         // User Card
         Surface(
@@ -128,7 +158,7 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = userProfile?.displayName ?: "SUDAN AI User",
+                            text = userProfile?.displayName ?: "Sudan AI User",
                             style = MaterialTheme.typography.titleLarge
                         )
                         if (userProfile?.isAdminUser() == true) {
@@ -174,8 +204,12 @@ fun ProfileScreen(
                 ) {
                     Text(strings.dailyQuotaTitle, style = MaterialTheme.typography.titleMedium)
 
-                    val chatRatio = if (userProfile.dailyChatLimit > 0) {
-                        (userProfile.dailyChatCount.toFloat() / userProfile.dailyChatLimit.toFloat()).coerceIn(0f, 1f)
+                    val isVip = userProfile.isVip()
+                    val effectiveChatLimit = userProfile.effectiveDailyChatLimit()
+                    val chatRatio = if (isVip) {
+                        1f
+                    } else if (effectiveChatLimit > 0L) {
+                        (userProfile.dailyChatCount.toFloat() / effectiveChatLimit.toFloat()).coerceIn(0f, 1f)
                     } else 0f
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
@@ -184,7 +218,11 @@ fun ProfileScreen(
                         ) {
                             Text(strings.chatsUsedLabel, style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                "${userProfile.dailyChatCount} / ${userProfile.dailyChatLimit}",
+                                text = if (isVip) {
+                                    "${userProfile.dailyChatCount} / ${strings.unlimitedLabel}"
+                                } else {
+                                    "${userProfile.dailyChatCount} / $effectiveChatLimit"
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -229,6 +267,61 @@ fun ProfileScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+        }
+
+        // Notifications & Branded Alerts Entry Card (Matte Black + Emerald Green)
+        Surface(
+            onClick = onOpenNotifications,
+            shape = RoundedCornerShape(20.dp),
+            color = BrandMatteBlack,
+            border = BorderStroke(1.2.dp, BrandEmeraldGreen.copy(alpha = 0.75f)),
+            modifier = Modifier.testTag("open_notifications_center_card")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        tint = BrandEmeraldGlow,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = strings.openNotificationsCenter,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimaryDark,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (userProfile?.isVip() == true) {
+                                strings.vipAdFreeBadge
+                            } else {
+                                strings.notificationsSubtitle
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BrandEmeraldGreen
+                        )
+                    }
+                }
+                GlowingEmeraldBadge(
+                    text = if (unreadNotificationCount > 0) {
+                        "$unreadNotificationCount"
+                    } else {
+                        "S • AI"
+                    },
+                    pulse = unreadNotificationCount > 0
+                )
             }
         }
 
@@ -352,6 +445,63 @@ fun ProfileScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        if (userProfile?.isVip() != true) {
+            Button(
+                onClick = onOpenVipUpgrade,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("profile_upgrade_vip_button"),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BrandEmeraldGreen,
+                    contentColor = BrandMatteBlack
+                )
+            ) {
+                Icon(Icons.Rounded.WorkspacePremium, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(strings.vipModalTitle, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // About Developer Section (Settings)
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = BrandMatteBlack,
+            border = BorderStroke(1.2.dp, BrandEmeraldGreen.copy(alpha = 0.7f)),
+            modifier = Modifier.testTag("about_developer_section")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Person,
+                        contentDescription = null,
+                        tint = BrandEmeraldGlow
+                    )
+                    Text(
+                        text = strings.aboutDeveloperTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimaryDark
+                    )
+                }
+                Text(
+                    text = strings.developerBiography,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondaryDark
+                )
+                DeveloperCreditBadge()
+            }
+        }
+
         // Admin Dashboard Entry (only for Admins)
         if (userProfile?.isAdminUser() == true) {
             Button(
@@ -449,6 +599,11 @@ fun AdminDashboardScreen(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
                         text = { Text(strings.adminTabIntegrations) }
+                    )
+                    Tab(
+                        selected = selectedTab == 3,
+                        onClick = { selectedTab = 3 },
+                        text = { Text(strings.adminTabBroadcast) }
                     )
                 }
             }
@@ -552,7 +707,142 @@ fun AdminDashboardScreen(
                         is UiState.Idle -> {}
                     }
                 }
+                3 -> {
+                    AdminBroadcastSection(
+                        adminViewModel = adminViewModel,
+                        currentLanguage = currentLanguage
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun AdminBroadcastSection(
+    adminViewModel: AdminViewModel,
+    currentLanguage: AppLanguage
+) {
+    val strings = LocalSudanStrings.current
+    val actionMessage by adminViewModel.actionMessage.collectAsStateWithLifecycle()
+
+    var category by rememberSaveable { mutableStateOf(NotificationCategory.APP_UPDATE) }
+    var titleEn by rememberSaveable { mutableStateOf("Sudan AI Update Available") }
+    var titleAr by rememberSaveable { mutableStateOf("تحديث جديد لتطبيق Sudan AI") }
+    var bodyEn by rememberSaveable { mutableStateOf("Emerald green & matte black notification styling is live.") }
+    var bodyAr by rememberSaveable { mutableStateOf("تم إطلاق التصميم الجديد بالزمردي والأسود المطفي وتنبيهات أسرع.") }
+    var versionTag by rememberSaveable { mutableStateOf("v1.1.0") }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = BrandMatteBlack,
+        border = BorderStroke(1.dp, BrandEmeraldGreen.copy(alpha = 0.65f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.Campaign, contentDescription = null, tint = BrandEmeraldGlow)
+                Text(
+                    text = if (currentLanguage == AppLanguage.AR) "إرسال تحديث أو تنبيه للمستخدمين" else "Broadcast App Update or Assistant Alert",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimaryDark,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = category == NotificationCategory.APP_UPDATE,
+                    onClick = { category = NotificationCategory.APP_UPDATE },
+                    label = { Text(strings.notifCatUpdate) }
+                )
+                FilterChip(
+                    selected = category == NotificationCategory.AI_ASSISTANT,
+                    onClick = { category = NotificationCategory.AI_ASSISTANT },
+                    label = { Text(strings.notifCatAssistant) }
+                )
+            }
+
+            OutlinedTextField(
+                value = titleAr,
+                onValueChange = { titleAr = it },
+                label = { Text("Title (AR)") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = titleEn,
+                onValueChange = { titleEn = it },
+                label = { Text("Title (EN)") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = bodyAr,
+                onValueChange = { bodyAr = it },
+                label = { Text("Body (AR)") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = bodyEn,
+                onValueChange = { bodyEn = it },
+                label = { Text("Body (EN)") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = versionTag,
+                onValueChange = { versionTag = it },
+                label = { Text("Version Tag") },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (!actionMessage.isNullOrBlank()) {
+                Text(
+                    text = actionMessage.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BrandEmeraldGlow
+                )
+            }
+
+            Button(
+                onClick = {
+                    adminViewModel.publishAnnouncement(
+                        category = category,
+                        titleEn = titleEn,
+                        titleAr = titleAr,
+                        bodyEn = bodyEn,
+                        bodyAr = bodyAr,
+                        versionTag = versionTag,
+                        promoNote = strings.notifFreePromoNote,
+                        successMessage = strings.adminPublishSuccess
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BrandEmeraldGreen,
+                    contentColor = BrandMatteBlack
+                ),
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(strings.adminPublishUpdateBtn, fontWeight = FontWeight.Bold)
+            }
+
+            Text(
+                text = if (currentLanguage == AppLanguage.AR) {
+                    "ملاحظة: مستخدمو VIP يستقبلون التنبيهات بدون أي إعلانات أو عروض ترويجية."
+                } else {
+                    "VIP users automatically receive broadcasts with all promotional footers stripped."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondaryDark
+            )
         }
     }
 }

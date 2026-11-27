@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "SUDAN AI user profile, plan, daily quota counters, and UI preferences.",
+      "description": "Sudan AI user profile, plan, daily quota counters, VIP activation code, rewarded ad bonus messages, and UI preferences.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Firebase Auth UID" },
@@ -14,8 +14,10 @@
         "accountStatus": { "type": "string", "enum": ["active", "suspended"], "description": "Account status" },
         "dailyChatCount": { "type": "integer", "description": "Daily chat prompts used" },
         "dailyImageCount": { "type": "integer", "description": "Daily image generations used" },
-        "dailyChatLimit": { "type": "integer", "description": "Daily chat prompt limit" },
+        "dailyChatLimit": { "type": "integer", "description": "Daily chat prompt limit (10 for free, 100000 for VIP)" },
         "dailyImageLimit": { "type": "integer", "description": "Daily image generation limit" },
+        "bonusChatMessages": { "type": "integer", "description": "Extra daily chat messages earned via Rewarded Ads (+5 per ad)" },
+        "vipActivationCode": { "type": "string", "description": "Validated secret VIP activation code if redeemed" },
         "totalRequests": { "type": "integer", "description": "Lifetime AI requests" },
         "lastUsageDate": { "type": "string", "description": "YYYY-MM-DD UTC date of daily counter" },
         "language": { "type": "string", "enum": ["ar", "en"], "description": "Preferred UI language" },
@@ -103,6 +105,41 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
       },
       "required": ["serviceKey", "displayNameEn", "displayNameAr", "provider", "connected", "enabled", "endpointNote", "updatedBy", "updatedAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Branded Sudan AI notification record delivered to a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID" },
+        "category": { "type": "string", "enum": ["welcome", "daily_reset", "vip_activation", "app_update", "ai_assistant"], "description": "Notification category" },
+        "title": { "type": "string", "description": "Notification title" },
+        "body": { "type": "string", "description": "Notification message body" },
+        "promoNote": { "type": "string", "description": "Optional non-VIP promotional footer; always empty for VIP users" },
+        "isVipAdFree": { "type": "boolean", "description": "True when delivered ad-free to VIP users" },
+        "isRead": { "type": "boolean", "description": "Read status for glowing emerald badge count" },
+        "targetTab": { "type": "integer", "description": "Optional navigation tab destination" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["userId", "category", "title", "body", "promoNote", "isVipAdFree", "isRead", "targetTab", "createdAt"]
+    },
+    "AppAnnouncement": {
+      "title": "AppAnnouncement",
+      "description": "Global Sudan AI update or important AI assistant broadcast managed by admins.",
+      "type": "object",
+      "properties": {
+        "announcementId": { "type": "string", "description": "Unique announcement ID" },
+        "category": { "type": "string", "enum": ["app_update", "ai_assistant"], "description": "Broadcast category" },
+        "titleEn": { "type": "string", "description": "English title" },
+        "titleAr": { "type": "string", "description": "Arabic title" },
+        "bodyEn": { "type": "string", "description": "English body" },
+        "bodyAr": { "type": "string", "description": "Arabic body" },
+        "versionTag": { "type": "string", "description": "Optional app version tag" },
+        "promoNote": { "type": "string", "description": "Optional free-tier footer stripped for VIP users" },
+        "createdBy": { "type": "string", "description": "Admin UID" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["announcementId", "category", "titleEn", "titleAr", "bodyEn", "bodyAr", "versionTag", "promoNote", "createdBy", "createdAt"]
     }
   },
   "firestore": {
@@ -126,9 +163,17 @@
       "schema": { "$ref": "#/entities/StudioCreation" },
       "description": "User creative studio history (image, video, music, code)."
     },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "User-scoped notification inbox and read-state badges."
+    },
     "/service_integrations/{serviceId}": {
       "schema": { "$ref": "#/entities/ServiceIntegration" },
       "description": "AI service connection statuses managed by admins."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/AppAnnouncement" },
+      "description": "App updates and important AI assistant announcements."
     }
   }
 }

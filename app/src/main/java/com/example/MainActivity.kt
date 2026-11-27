@@ -1,14 +1,20 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -54,6 +60,10 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.core.ads.AdMobBannerBar
+import com.example.core.ads.AdMobManager
+import com.example.core.ads.RewardedAdController
+import com.example.core.ads.findActivity
 import com.example.core.firebase.attemptAutoSignIn
 import com.example.core.firebase.authStateFlow
 import com.example.core.firebase.configureAppCheck
@@ -62,6 +72,7 @@ import com.example.core.i18n.stringsFor
 import com.example.core.model.AppLanguage
 import com.example.core.model.AppThemeMode
 import com.example.core.model.UiState
+import com.example.core.notifications.SudanNotificationHelper
 import com.example.data.repository.AiRepository
 import com.example.data.repository.FirestoreRepository
 import com.example.ui.account.AdminDashboardScreen
@@ -69,8 +80,12 @@ import com.example.ui.account.ProfileScreen
 import com.example.ui.auth.AuthScreen
 import com.example.ui.chat.ChatScreen
 import com.example.ui.components.SudanLogoAvatar
+import com.example.ui.components.SudanSplashScreen
+import com.example.ui.components.VipUpgradeDialog
+import com.example.ui.notifications.NotificationCenterScreen
 import com.example.ui.studios.ImageStudioScreen
 import com.example.ui.studios.StudiosHubScreen
+import com.example.ui.theme.BrandMatteBlack
 import com.example.ui.theme.SudanAiTheme
 import com.example.ui.viewmodel.AdminViewModel
 import com.example.ui.viewmodel.ChatViewModel
@@ -83,17 +98,45 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
+    private val launchNotificationRouteState = mutableStateOf<Pair<Boolean, Int>?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         // Mandatory Step 1: Configure Firebase App Check with launch intent before any UI or ViewModels
         configureAppCheck(this, intent)
+        AdMobManager.initialize(this)
+        SudanNotificationHelper.ensureNotificationChannels(this)
+        handleLaunchIntent(intent)
 
         enableEdgeToEdge()
         setContent {
-            SudanAiRoot()
+            val pendingRoute by launchNotificationRouteState
+            SudanAiRoot(
+                pendingNotificationRoute = pendingRoute,
+                onConsumeNotificationRoute = { launchNotificationRouteState.value = null },
+                showSplashInitially = true
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLaunchIntent(intent)
+    }
+
+    private fun handleLaunchIntent(intent: Intent?) {
+        if (intent == null) return
+        val hasRoute = intent.hasExtra(SudanNotificationHelper.EXTRA_OPEN_NOTIFICATIONS) ||
+            intent.hasExtra(SudanNotificationHelper.EXTRA_TARGET_TAB)
+        if (hasRoute) {
+            val openNotifs = intent.getBooleanExtra(SudanNotificationHelper.EXTRA_OPEN_NOTIFICATIONS, false)
+            val targetTab = intent.getIntExtra(SudanNotificationHelper.EXTRA_TARGET_TAB, 0)
+            launchNotificationRouteState.value = openNotifs to targetTab
         }
     }
 }
@@ -105,12 +148,24 @@ private data class NavTabItem(
 )
 
 @Composable
-fun SudanAiRoot() {
+fun SudanAiRoot(
+    pendingNotificationRoute: Pair<Boolean, Int>? = null,
+    onConsumeNotificationRoute: () -> Unit = {},
+    showSplashInitially: Boolean = false
+) {
     val context = LocalContext.current
     val auth = remember { Firebase.auth }
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
 
     var unauthLanguage by rememberSaveable { mutableStateOf(AppLanguage.AR) }
+    var showingSplash by rememberSaveable { mutableStateOf(showSplashInitially) }
+
+    LaunchedEffect(showSplashInitially) {
+        if (showSplashInitially) {
+            delay(1300L)
+            showingSplash = false
+        }
+    }
 
     val credentialManager = remember { CredentialManager.create(context) }
     LaunchedEffect(Unit) {
@@ -123,28 +178,51 @@ fun SudanAiRoot() {
         )
     }
 
-    val user = currentUser
-    if (user == null) {
-        val strings = stringsFor(unauthLanguage)
-        val layoutDirection = if (unauthLanguage == AppLanguage.AR) LayoutDirection.Rtl else LayoutDirection.Ltr
-        CompositionLocalProvider(
-            LocalLayoutDirection provides layoutDirection,
-            LocalSudanStrings provides strings
-        ) {
-            SudanAiTheme(darkTheme = true) {
-                AuthScreen(
-                    currentLanguage = unauthLanguage,
-                    onLanguageChange = { unauthLanguage = it },
-                    onAuthSuccess = {}
+    Box(modifier = Modifier.fillMaxSize()) {
+        val user = currentUser
+        if (user == null) {
+            val strings = stringsFor(unauthLanguage)
+            val layoutDirection = if (unauthLanguage == AppLanguage.AR) LayoutDirection.Rtl else LayoutDirection.Ltr
+            CompositionLocalProvider(
+                LocalLayoutDirection provides layoutDirection,
+                LocalSudanStrings provides strings
+            ) {
+                SudanAiTheme(darkTheme = true) {
+                    AuthScreen(
+                        currentLanguage = unauthLanguage,
+                        onLanguageChange = { unauthLanguage = it },
+                        onAuthSuccess = {}
+                    )
+                }
+            }
+        } else {
+            key(user.uid) {
+                AuthenticatedSudanAiApp(
+                    currentUserId = user.uid,
+                    firebaseUser = user,
+                    pendingNotificationRoute = pendingNotificationRoute,
+                    onConsumeNotificationRoute = onConsumeNotificationRoute
                 )
             }
         }
-    } else {
-        key(user.uid) {
-            AuthenticatedSudanAiApp(
-                currentUserId = user.uid,
-                firebaseUser = user
-            )
+
+        AnimatedVisibility(
+            visible = showingSplash,
+            exit = fadeOut()
+        ) {
+            val splashStrings = stringsFor(unauthLanguage)
+            val splashDirection = if (unauthLanguage == AppLanguage.AR) LayoutDirection.Rtl else LayoutDirection.Ltr
+            CompositionLocalProvider(
+                LocalLayoutDirection provides splashDirection,
+                LocalSudanStrings provides splashStrings
+            ) {
+                SudanAiTheme(darkTheme = true) {
+                    SudanSplashScreen(
+                        onSkip = { showingSplash = false },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
         }
     }
 }
@@ -152,7 +230,9 @@ fun SudanAiRoot() {
 @Composable
 private fun AuthenticatedSudanAiApp(
     currentUserId: String,
-    firebaseUser: FirebaseUser
+    firebaseUser: FirebaseUser,
+    pendingNotificationRoute: Pair<Boolean, Int>?,
+    onConsumeNotificationRoute: () -> Unit
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
@@ -165,7 +245,7 @@ private fun AuthenticatedSudanAiApp(
 
     val mainViewModel: MainViewModel = viewModel(
         key = "main_$currentUserId",
-        factory = MainViewModel.provideFactory(firestoreRepo, currentUserId, firebaseUser)
+        factory = MainViewModel.provideFactory(appContext, firestoreRepo, currentUserId, firebaseUser)
     )
     val chatViewModel: ChatViewModel = viewModel(
         key = "chat_$currentUserId",
@@ -173,7 +253,12 @@ private fun AuthenticatedSudanAiApp(
     )
     val imageViewModel: ImageStudioViewModel = viewModel(
         key = "image_$currentUserId",
-        factory = ImageStudioViewModel.provideFactory(aiRepo, firestoreRepo, currentUserId)
+        factory = ImageStudioViewModel.provideFactory(
+            aiRepo = aiRepo,
+            firestoreRepo = firestoreRepo,
+            currentUserId = currentUserId,
+            onImageGenerated = { prompt -> mainViewModel.notifyAiAssistantImageReady(prompt) }
+        )
     )
     val studiosViewModel: CreativeStudiosViewModel = viewModel(
         key = "studios_$currentUserId",
@@ -186,15 +271,42 @@ private fun AuthenticatedSudanAiApp(
 
     val profileState by mainViewModel.userProfileState.collectAsStateWithLifecycle()
     val integrations by mainViewModel.integrationsState.collectAsStateWithLifecycle()
+    val notifications by mainViewModel.notificationsState.collectAsStateWithLifecycle()
+    val unreadNotifCount by mainViewModel.unreadNotificationCount.collectAsStateWithLifecycle()
+    val notificationPrefs by mainViewModel.notificationPrefs.collectAsStateWithLifecycle()
 
     val userProfile = (profileState as? UiState.Success)?.data
+    val isVip = userProfile?.isVip() == true
     val language = AppLanguage.fromCode(userProfile?.language)
     val themeMode = AppThemeMode.fromValue(userProfile?.themeMode)
     val strings = stringsFor(language)
     val layoutDirection = if (language == AppLanguage.AR) LayoutDirection.Rtl else LayoutDirection.Ltr
 
+    val rewardedAdController = remember(appContext) { RewardedAdController(appContext) }
+    val isRewardedAdLoading by rewardedAdController.isLoading.collectAsStateWithLifecycle()
+    val showVipFromChat by chatViewModel.showVipUpgradeDialog.collectAsStateWithLifecycle()
+
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showAdminDashboard by rememberSaveable { mutableStateOf(false) }
+    var showNotificationCenter by rememberSaveable { mutableStateOf(false) }
+    var showVipDialogManual by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(isVip) {
+        if (!isVip) {
+            rewardedAdController.preload()
+        }
+    }
+
+    LaunchedEffect(pendingNotificationRoute) {
+        val route = pendingNotificationRoute ?: return@LaunchedEffect
+        if (route.first) {
+            showNotificationCenter = true
+        } else {
+            showNotificationCenter = false
+            selectedTab = route.second.coerceIn(0, 4)
+        }
+        onConsumeNotificationRoute()
+    }
 
     CompositionLocalProvider(
         LocalLayoutDirection provides layoutDirection,
@@ -215,6 +327,38 @@ private fun AuthenticatedSudanAiApp(
                             color = MaterialTheme.colorScheme.error
                         )
                     }
+                }
+                return@SudanAiTheme
+            }
+
+            if (showNotificationCenter) {
+                Scaffold(
+                    containerColor = BrandMatteBlack,
+                    contentWindowInsets = WindowInsets.safeDrawing
+                ) { innerPadding ->
+                    NotificationCenterScreen(
+                        notifications = notifications,
+                        preferences = notificationPrefs,
+                        userProfile = userProfile,
+                        onBack = { showNotificationCenter = false },
+                        onMarkRead = { mainViewModel.markNotificationRead(it) },
+                        onMarkAllRead = { mainViewModel.markAllNotificationsRead() },
+                        onDeleteNotification = { mainViewModel.deleteNotification(it) },
+                        onNavigateToTab = { tab ->
+                            showNotificationCenter = false
+                            selectedTab = tab.coerceIn(0, 4)
+                        },
+                        onToggleCategory = { cat, enabled ->
+                            mainViewModel.setNotificationCategoryEnabled(cat, enabled)
+                        },
+                        onToggleBatterySchedule = { enabled ->
+                            mainViewModel.setBatteryScheduleEnabled(enabled)
+                        },
+                        onTriggerSampleNotification = { cat ->
+                            mainViewModel.triggerSampleNotification(cat)
+                        },
+                        modifier = Modifier.padding(innerPadding)
+                    )
                 }
                 return@SudanAiTheme
             }
@@ -252,28 +396,31 @@ private fun AuthenticatedSudanAiApp(
                     contentWindowInsets = WindowInsets.safeDrawing,
                     bottomBar = {
                         if (!useNavigationRail) {
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                windowInsets = WindowInsets.navigationBars
-                            ) {
-                                tabs.forEachIndexed { index, item ->
-                                    NavigationBarItem(
-                                        selected = selectedTab == index,
-                                        onClick = { selectedTab = index },
-                                        icon = {
-                                            Icon(
-                                                imageVector = if (selectedTab == index) item.selectedIcon else item.unselectedIcon,
-                                                contentDescription = item.label
-                                            )
-                                        },
-                                        label = {
-                                            Text(
-                                                text = item.label,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    )
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                AdMobBannerBar(isVip = isVip)
+                                NavigationBar(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    windowInsets = WindowInsets.navigationBars
+                                ) {
+                                    tabs.forEachIndexed { index, item ->
+                                        NavigationBarItem(
+                                            selected = selectedTab == index,
+                                            onClick = { selectedTab = index },
+                                            icon = {
+                                                Icon(
+                                                    imageVector = if (selectedTab == index) item.selectedIcon else item.unselectedIcon,
+                                                    contentDescription = item.label
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = item.label,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -311,37 +458,106 @@ private fun AuthenticatedSudanAiApp(
                             }
                         }
 
-                        Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                            when (selectedTab) {
-                                0 -> ChatScreen(
-                                    viewModel = chatViewModel,
-                                    userProfile = userProfile
-                                )
-                                1 -> ImageStudioScreen(
-                                    viewModel = imageViewModel,
-                                    userProfile = userProfile,
-                                    currentLanguage = language
-                                )
-                                2 -> StudiosHubScreen(
-                                    viewModel = studiosViewModel,
-                                    integrations = integrations,
-                                    currentLanguage = language
-                                )
-                                3 -> VoiceAssistantScreen(
-                                    viewModel = voiceViewModel
-                                )
-                                4 -> ProfileScreen(
-                                    userProfile = userProfile,
-                                    currentLanguage = language,
-                                    currentThemeMode = themeMode,
-                                    onLanguageChange = { mainViewModel.setLanguage(it) },
-                                    onThemeChange = { mainViewModel.setThemeMode(it) },
-                                    onOpenAdmin = { showAdminDashboard = true }
-                                )
+                        Column(modifier = Modifier.weight(1f).fillMaxSize()) {
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                when (selectedTab) {
+                                    0 -> ChatScreen(
+                                        viewModel = chatViewModel,
+                                        userProfile = userProfile,
+                                        unreadNotificationCount = unreadNotifCount,
+                                        onOpenNotifications = { showNotificationCenter = true },
+                                        onOpenVipDialog = { showVipDialogManual = true }
+                                    )
+                                    1 -> ImageStudioScreen(
+                                        viewModel = imageViewModel,
+                                        userProfile = userProfile,
+                                        currentLanguage = language,
+                                        unreadNotificationCount = unreadNotifCount,
+                                        onOpenNotifications = { showNotificationCenter = true }
+                                    )
+                                    2 -> StudiosHubScreen(
+                                        viewModel = studiosViewModel,
+                                        integrations = integrations,
+                                        currentLanguage = language,
+                                        unreadNotificationCount = unreadNotifCount,
+                                        onOpenNotifications = { showNotificationCenter = true }
+                                    )
+                                    3 -> VoiceAssistantScreen(
+                                        viewModel = voiceViewModel
+                                    )
+                                    4 -> ProfileScreen(
+                                        userProfile = userProfile,
+                                        currentLanguage = language,
+                                        currentThemeMode = themeMode,
+                                        unreadNotificationCount = unreadNotifCount,
+                                        onLanguageChange = { mainViewModel.setLanguage(it) },
+                                        onThemeChange = { mainViewModel.setThemeMode(it) },
+                                        onOpenNotifications = { showNotificationCenter = true },
+                                        onOpenVipUpgrade = { showVipDialogManual = true },
+                                        onOpenAdmin = { showAdminDashboard = true }
+                                    )
+                                }
+                            }
+                            if (useNavigationRail) {
+                                AdMobBannerBar(isVip = isVip)
                             }
                         }
                     }
                 }
+            }
+
+            if ((showVipFromChat || showVipDialogManual) && !isVip) {
+                val isOutOfMsgs = userProfile != null &&
+                    userProfile.dailyChatCount >= userProfile.effectiveDailyChatLimit()
+                VipUpgradeDialog(
+                    isOutOfMessages = isOutOfMsgs || showVipFromChat,
+                    isRewardedAdLoading = isRewardedAdLoading,
+                    onDismiss = {
+                        chatViewModel.dismissVipUpgradeDialog()
+                        showVipDialogManual = false
+                    },
+                    onActivateCode = { code, onSuccess, onError ->
+                        mainViewModel.redeemVipCode(
+                            rawCode = code,
+                            onSuccess = {
+                                chatViewModel.clearError()
+                                chatViewModel.dismissVipUpgradeDialog()
+                                showVipDialogManual = false
+                                onSuccess()
+                            },
+                            onError = onError
+                        )
+                    },
+                    onWatchRewardedAd = {
+                        rewardedAdController.showRewardedAd(
+                            activity = context.findActivity(),
+                            onRewardEarned = {
+                                mainViewModel.grantRewardedBonusMessages(
+                                    onSuccess = {
+                                        chatViewModel.clearError()
+                                        chatViewModel.dismissVipUpgradeDialog()
+                                        showVipDialogManual = false
+                                        Toast.makeText(
+                                            context,
+                                            strings.rewardedAdEarnedToast,
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    },
+                                    onError = { err ->
+                                        Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                                    }
+                                )
+                            },
+                            onError = {
+                                Toast.makeText(
+                                    context,
+                                    strings.rewardedAdUnavailable,
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        )
+                    }
+                )
             }
         }
     }

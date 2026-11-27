@@ -51,6 +51,8 @@ service cloud.firestore {
              data.dailyImageCount is int && data.dailyImageCount >= 0 && data.dailyImageCount <= 100000 &&
              data.dailyChatLimit is int && data.dailyChatLimit >= 0 && data.dailyChatLimit <= 100000 &&
              data.dailyImageLimit is int && data.dailyImageLimit >= 0 && data.dailyImageLimit <= 100000 &&
+             (!('bonusChatMessages' in data) || (data.bonusChatMessages is int && data.bonusChatMessages >= 0 && data.bonusChatMessages <= 100)) &&
+             (!('vipActivationCode' in data) || (data.vipActivationCode is string && data.vipActivationCode.size() <= 64)) &&
              data.totalRequests is int && data.totalRequests >= 0 && data.totalRequests <= 10000000 &&
              data.lastUsageDate is string && data.lastUsageDate.size() <= 20 &&
              data.language in ['ar', 'en'] &&
@@ -109,6 +111,32 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidUserNotification(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.category in ['welcome', 'daily_reset', 'vip_activation', 'app_update', 'ai_assistant'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+             data.promoNote is string && data.promoNote.size() <= 300 &&
+             data.isVipAdFree is bool &&
+             (!data.isVipAdFree || data.promoNote.size() == 0) &&
+             data.isRead is bool &&
+             data.targetTab is int && data.targetTab >= -1 && data.targetTab <= 10 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.announcementId is string && data.announcementId.size() >= 1 && data.announcementId.size() <= 128 &&
+             data.category in ['app_update', 'ai_assistant'] &&
+             data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 150 &&
+             data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 150 &&
+             data.bodyEn is string && data.bodyEn.size() >= 1 && data.bodyEn.size() <= 2000 &&
+             data.bodyAr is string && data.bodyAr.size() >= 1 && data.bodyAr.size() <= 2000 &&
+             data.versionTag is string && data.versionTag.size() <= 50 &&
+             data.promoNote is string && data.promoNote.size() <= 300 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
     // 4. Collection rules
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
@@ -122,8 +150,9 @@ service cloud.firestore {
                        (incoming().role == 'user' || (incoming().role == 'admin' && isBootstrapAdmin())) &&
                        incoming().plan == 'free' &&
                        incoming().accountStatus == 'active' &&
-                       incoming().dailyChatLimit == 25 &&
+                       incoming().dailyChatLimit == 10 &&
                        incoming().dailyImageLimit == 5 &&
+                       (!('bonusChatMessages' in incoming()) || incoming().bonusChatMessages == 0) &&
                        incoming().keys().hasAll([
                          'userId', 'email', 'displayName', 'plan', 'role', 'accountStatus',
                          'dailyChatCount', 'dailyImageCount', 'dailyChatLimit', 'dailyImageLimit',
@@ -133,6 +162,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly([
                          'userId', 'email', 'displayName', 'photoUrl', 'plan', 'role', 'accountStatus',
                          'dailyChatCount', 'dailyImageCount', 'dailyChatLimit', 'dailyImageLimit',
+                         'bonusChatMessages', 'vipActivationCode',
                          'totalRequests', 'lastUsageDate', 'language', 'themeMode',
                          'createdAt', 'updatedAt'
                        ]);
@@ -145,7 +175,8 @@ service cloud.firestore {
                        (
                          (isAdmin() &&
                            incoming().diff(existing()).affectedKeys().hasOnly([
-                             'plan', 'dailyChatLimit', 'dailyImageLimit', 'accountStatus', 'role',
+                             'plan', 'dailyChatLimit', 'dailyImageLimit', 'bonusChatMessages',
+                             'vipActivationCode', 'accountStatus', 'role',
                              'displayName', 'photoUrl', 'dailyChatCount', 'dailyImageCount',
                              'totalRequests', 'lastUsageDate', 'language', 'themeMode', 'updatedAt'
                            ])
@@ -155,11 +186,33 @@ service cloud.firestore {
                            incoming().role == existing().role &&
                            incoming().plan == existing().plan &&
                            incoming().accountStatus == existing().accountStatus &&
-                           incoming().dailyChatLimit == existing().dailyChatLimit &&
+                           (incoming().dailyChatLimit == existing().dailyChatLimit ||
+                             (existing().plan == 'free' && incoming().dailyChatLimit == 10)) &&
                            incoming().dailyImageLimit == existing().dailyImageLimit &&
+                           (!('bonusChatMessages' in incoming().diff(existing()).affectedKeys()) ||
+                             (incoming().lastUsageDate != existing().lastUsageDate && incoming().bonusChatMessages == 0) ||
+                             (!('bonusChatMessages' in existing()) && incoming().bonusChatMessages == 5) ||
+                             ('bonusChatMessages' in existing() &&
+                               incoming().bonusChatMessages == existing().bonusChatMessages + 5 &&
+                               incoming().bonusChatMessages <= 50)) &&
                            incoming().diff(existing()).affectedKeys().hasOnly([
                              'displayName', 'photoUrl', 'dailyChatCount', 'dailyImageCount',
+                             'dailyChatLimit', 'bonusChatMessages',
                              'totalRequests', 'lastUsageDate', 'language', 'themeMode', 'updatedAt'
+                           ])
+                         ) ||
+                         (request.auth.uid == userId &&
+                           existing().accountStatus == 'active' &&
+                           existing().plan == 'free' &&
+                           incoming().role == existing().role &&
+                           incoming().accountStatus == existing().accountStatus &&
+                           incoming().plan == 'pro' &&
+                           'vipActivationCode' in incoming() &&
+                           incoming().vipActivationCode in ['JAMAL-VIP-2026', 'SUDAN-AI-PRO', 'ALHUDA-GOLD-77'] &&
+                           incoming().dailyChatLimit == 100000 &&
+                           incoming().dailyImageLimit == 40 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'plan', 'vipActivationCode', 'dailyChatLimit', 'dailyImageLimit', 'updatedAt'
                            ])
                          )
                        );
@@ -240,6 +293,35 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isSignedIn() && isValidId(creationId) && (request.auth.uid == userId || isAdmin());
       }
+
+      match /notifications/{notificationId} {
+        allow get: if isSignedIn() && isValidId(notificationId) && (request.auth.uid == userId || isAdmin());
+        allow list: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+        allow create: if isSignedIn() &&
+                         isValidId(notificationId) &&
+                         (request.auth.uid == userId || isAdmin()) &&
+                         isValidUserNotification(incoming()) &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll([
+                           'userId', 'category', 'title', 'body', 'promoNote',
+                           'isVipAdFree', 'isRead', 'targetTab', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'category', 'title', 'body', 'promoNote',
+                           'isVipAdFree', 'isRead', 'targetTab', 'createdAt'
+                         ]);
+
+        allow update: if isSignedIn() &&
+                         isValidId(notificationId) &&
+                         (request.auth.uid == userId || isAdmin()) &&
+                         isValidUserNotification(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+
+        allow delete: if isSignedIn() && isValidId(notificationId) && (request.auth.uid == userId || isAdmin());
+      }
     }
 
     match /admins/{adminUid} {
@@ -276,6 +358,25 @@ service cloud.firestore {
                          'enabled', 'endpointNote', 'updatedBy', 'updatedAt'
                        ]);
       allow delete: if isAdmin() && isValidId(serviceId);
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isSignedIn() && isValidId(announcementId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() &&
+                       isValidId(announcementId) &&
+                       isValidAnnouncement(incoming()) &&
+                       incoming().announcementId == announcementId &&
+                       incoming().keys().hasAll([
+                         'announcementId', 'category', 'titleEn', 'titleAr', 'bodyEn',
+                         'bodyAr', 'versionTag', 'promoNote', 'createdBy', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'announcementId', 'category', 'titleEn', 'titleAr', 'bodyEn',
+                         'bodyAr', 'versionTag', 'promoNote', 'createdBy', 'createdAt'
+                       ]);
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(announcementId);
     }
   }
 }

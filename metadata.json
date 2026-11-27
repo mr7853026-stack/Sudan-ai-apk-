@@ -1,6 +1,6 @@
 {
-  "name": "SUDAN AI",
-  "description": "SUDAN AI (سودان AI) — Intelligence Creates the Future. Multilingual AI platform with Gemini chat, image studio, programming assistant, voice, and admin dashboard.",
+  "name": "Sudan AI",
+  "description": "Sudan AI (سودان AI) — Intelligence Creates the Future. Multilingual AI platform with Gemini chat, image studio, programming assistant, voice, branded emerald-black notifications, and admin dashboard.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

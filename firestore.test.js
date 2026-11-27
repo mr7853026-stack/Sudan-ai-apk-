@@ -27,8 +27,9 @@ function validUserPayload(uid, extra = {}) {
     accountStatus: "active",
     dailyChatCount: 0,
     dailyImageCount: 0,
-    dailyChatLimit: 25,
+    dailyChatLimit: 10,
     dailyImageLimit: 5,
+    bonusChatMessages: 0,
     totalRequests: 0,
     lastUsageDate: "2026-11-23",
     language: "ar",
@@ -89,10 +90,19 @@ test("User profile: owner create & safe update succeed, privilege escalation fai
     })
   );
 
-  // Reject privilege escalation (plan / role / limit tampering)
+  // Reject privilege escalation (plan / role / limit tampering without valid VIP code)
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
       plan: "enterprise",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      plan: "pro",
+      vipActivationCode: "INVALID-CODE",
+      dailyChatLimit: 100000,
+      dailyImageLimit: 40,
       updatedAt: new Date(Date.now() - 500),
     })
   );
@@ -105,6 +115,31 @@ test("User profile: owner create & safe update succeed, privilege escalation fai
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
       dailyChatLimit: 9999,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Rewarded ad +5 bonus messages succeeds, arbitrary +50 jump fails
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      bonusChatMessages: 5,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      bonusChatMessages: 50,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Valid VIP activation code unlocks VIP status permanently
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      plan: "pro",
+      vipActivationCode: "JAMAL-VIP-2026",
+      dailyChatLimit: 100000,
+      dailyImageLimit: 40,
       updatedAt: new Date(Date.now() - 500),
     })
   );
@@ -253,4 +288,96 @@ test("Chat sessions, messages & studio creations: strictly scoped to owner", asy
     })
   );
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("creations").get());
+});
+
+test("Notifications & announcements: owner scoping, VIP ad-free invariant, and admin broadcasts", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // Owner can create & mark read on own notification
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("notifications").doc("n1").set({
+      userId: ALICE_UID,
+      category: "welcome",
+      title: "Welcome to Sudan AI",
+      body: "Ready to assist you.",
+      promoNote: "",
+      isVipAdFree: true,
+      isRead: false,
+      targetTab: 0,
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("notifications").doc("n1").update({
+      isRead: true,
+    })
+  );
+
+  // VIP ad-free invariant: isVipAdFree=true with non-empty promoNote MUST fail
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("notifications").doc("n_bad_vip").set({
+      userId: ALICE_UID,
+      category: "vip_activation",
+      title: "VIP",
+      body: "VIP active",
+      promoNote: "Buy promo!",
+      isVipAdFree: true,
+      isRead: false,
+      targetTab: 4,
+      createdAt: now,
+    })
+  );
+
+  // Cross-user read & write fail
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("notifications").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("notifications").doc("n2").set({
+      userId: BOB_UID,
+      category: "welcome",
+      title: "Spoof",
+      body: "Spoof",
+      promoNote: "",
+      isVipAdFree: true,
+      isRead: false,
+      targetTab: 0,
+      createdAt: now,
+    })
+  );
+
+  // Admin can publish global update announcements, regular users can read but not create
+  await assertFails(
+    aliceDb.collection("announcements").doc("upd_1").set({
+      announcementId: "upd_1",
+      category: "app_update",
+      titleEn: "Fake Update",
+      titleAr: "تحديث وهمي",
+      bodyEn: "No",
+      bodyAr: "لا",
+      versionTag: "1.1",
+      promoNote: "",
+      createdBy: ALICE_UID,
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("announcements").doc("upd_1").set({
+      announcementId: "upd_1",
+      category: "app_update",
+      titleEn: "Sudan AI 1.2 Available",
+      titleAr: "تحديث جديد لتطبيق سودان AI",
+      bodyEn: "Faster Gemini streaming and glowing emerald notifications.",
+      bodyAr: "سرعة أعلى وتنبيهات محسنة.",
+      versionTag: "1.2.0",
+      promoNote: "",
+      createdBy: ADMIN_UID,
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(aliceDb.collection("announcements").get());
 });

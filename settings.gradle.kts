@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "SUDAN AI"
+rootProject.name = "Sudan AI"
 
 include(":app")

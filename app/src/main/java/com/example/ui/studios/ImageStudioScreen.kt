@@ -62,6 +62,7 @@ import com.example.core.model.UserProfile
 import com.example.data.repository.ImageAspectOption
 import com.example.ui.components.MediaHelper
 import com.example.ui.components.NeonShimmerBox
+import com.example.ui.components.NotificationBellButton
 import com.example.ui.theme.SudanGold
 import com.example.ui.viewmodel.ImageStudioViewModel
 import kotlinx.coroutines.launch
@@ -71,6 +72,8 @@ fun ImageStudioScreen(
     viewModel: ImageStudioViewModel,
     userProfile: UserProfile?,
     currentLanguage: AppLanguage,
+    unreadNotificationCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -144,19 +147,29 @@ fun ImageStudioScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (userProfile != null) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    border = BorderStroke(1.dp, SudanGold.copy(alpha = 0.6f))
-                ) {
-                    Text(
-                        text = "${userProfile.dailyImageCount}/${userProfile.dailyImageLimit}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = SudanGold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (userProfile != null) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        border = BorderStroke(1.dp, SudanGold.copy(alpha = 0.6f))
+                    ) {
+                        Text(
+                            text = "${userProfile.dailyImageCount}/${userProfile.dailyImageLimit}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = SudanGold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
                 }
+                NotificationBellButton(
+                    unreadCount = unreadNotificationCount,
+                    contentDescription = strings.notificationsTitle,
+                    onClick = onOpenNotifications
+                )
             }
         }
 

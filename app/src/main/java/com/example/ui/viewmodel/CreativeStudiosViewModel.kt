@@ -80,7 +80,7 @@ class CreativeStudiosViewModel(
                 }
                 val prompt = """
                     $langNote
-                    Role: SUDAN AI Programming Assistant.
+                    Role: Sudan AI Programming Assistant.
                     Task: $action
                     Target Language / Stack: $languageStack
                     Input / Specification:

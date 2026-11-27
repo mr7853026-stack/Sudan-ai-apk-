@@ -1,6 +1,7 @@
 package com.example.core.model
 
 import androidx.annotation.Keep
+import com.example.core.config.Constants
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -31,9 +32,9 @@ enum class SubscriptionPlan(
     val dailyChatLimit: Long,
     val dailyImageLimit: Long
 ) {
-    FREE("free", 25L, 5L),
-    PRO("pro", 250L, 40L),
-    ENTERPRISE("enterprise", 2000L, 250L);
+    FREE("free", Constants.FREE_DAILY_CHAT_LIMIT, Constants.FREE_DAILY_IMAGE_LIMIT),
+    PRO("pro", Constants.VIP_DAILY_CHAT_LIMIT, Constants.VIP_DAILY_IMAGE_LIMIT),
+    ENTERPRISE("enterprise", Constants.VIP_DAILY_CHAT_LIMIT, 250L);
 
     companion object {
         fun fromKey(key: String?): SubscriptionPlan =
@@ -53,6 +54,40 @@ enum class ChatMode(val key: String) {
     }
 }
 
+enum class NotificationCategory(
+    val key: String,
+    val channelId: String,
+    val defaultTargetTab: Int
+) {
+    WELCOME("welcome", "sudan_ai_welcome", 0),
+    DAILY_RESET("daily_reset", "sudan_ai_daily_reset", 0),
+    VIP_ACTIVATION("vip_activation", "sudan_ai_vip", 4),
+    APP_UPDATE("app_update", "sudan_ai_updates", 4),
+    AI_ASSISTANT("ai_assistant", "sudan_ai_assistant", 1);
+
+    companion object {
+        fun fromKey(key: String?): NotificationCategory =
+            entries.firstOrNull { it.key == key } ?: AI_ASSISTANT
+    }
+}
+
+data class NotificationPreferences(
+    val welcomeEnabled: Boolean = true,
+    val dailyResetEnabled: Boolean = true,
+    val vipActivationEnabled: Boolean = true,
+    val appUpdatesEnabled: Boolean = true,
+    val aiAssistantEnabled: Boolean = true,
+    val batteryEfficientSchedule: Boolean = true
+) {
+    fun isCategoryEnabled(category: NotificationCategory): Boolean = when (category) {
+        NotificationCategory.WELCOME -> welcomeEnabled
+        NotificationCategory.DAILY_RESET -> dailyResetEnabled
+        NotificationCategory.VIP_ACTIVATION -> vipActivationEnabled
+        NotificationCategory.APP_UPDATE -> appUpdatesEnabled
+        NotificationCategory.AI_ASSISTANT -> aiAssistantEnabled
+    }
+}
+
 @Keep
 @IgnoreExtraProperties
 data class UserProfile(
@@ -66,8 +101,10 @@ data class UserProfile(
     val accountStatus: String = "active",
     val dailyChatCount: Long = 0L,
     val dailyImageCount: Long = 0L,
-    val dailyChatLimit: Long = 25L,
-    val dailyImageLimit: Long = 5L,
+    val dailyChatLimit: Long = Constants.FREE_DAILY_CHAT_LIMIT,
+    val dailyImageLimit: Long = Constants.FREE_DAILY_IMAGE_LIMIT,
+    val bonusChatMessages: Long = 0L,
+    val vipActivationCode: String? = null,
     val totalRequests: Long = 0L,
     val lastUsageDate: String = "",
     val language: String = "ar",
@@ -78,7 +115,15 @@ data class UserProfile(
     fun isAdminUser(): Boolean =
         role == "admin" || email.equals("mr7853026@gmail.com", ignoreCase = true)
 
+    fun isVip(): Boolean = plan == "pro" || plan == "enterprise"
+
     fun isSuspended(): Boolean = accountStatus == "suspended"
+
+    fun effectiveDailyChatLimit(): Long =
+        if (isVip()) Long.MAX_VALUE else dailyChatLimit + bonusChatMessages
+
+    fun remainingDailyChats(): Long =
+        if (isVip()) Long.MAX_VALUE else (effectiveDailyChatLimit() - dailyChatCount).coerceAtLeast(0L)
 }
 
 @Keep
@@ -135,6 +180,37 @@ data class ServiceIntegration(
     val endpointNote: String = "",
     val updatedBy: String = "",
     @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class UserNotification(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val category: String = "ai_assistant",
+    val title: String = "",
+    val body: String = "",
+    val promoNote: String = "",
+    val isVipAdFree: Boolean = false,
+    val isRead: Boolean = false,
+    val targetTab: Int = 0,
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AppAnnouncement(
+    @DocumentId val id: String = "",
+    val announcementId: String = "",
+    val category: String = "app_update",
+    val titleEn: String = "",
+    val titleAr: String = "",
+    val bodyEn: String = "",
+    val bodyAr: String = "",
+    val versionTag: String = "",
+    val promoNote: String = "",
+    val createdBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
 )
 
 sealed interface UiState<out T> {

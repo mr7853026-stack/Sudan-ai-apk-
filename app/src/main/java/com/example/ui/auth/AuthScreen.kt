@@ -53,7 +53,9 @@ import com.example.R
 import com.example.core.firebase.onGoogleSignInClicked
 import com.example.core.i18n.LocalSudanStrings
 import com.example.core.model.AppLanguage
+import com.example.ui.components.DeveloperCreditBadge
 import com.example.ui.components.LanguagePillToggle
+import com.example.ui.components.SudanAiBrandLogoPill
 import com.example.ui.components.SudanLogoAvatar
 import com.example.ui.theme.SpaceGroteskFontFamily
 import com.example.ui.theme.SudanGold
@@ -80,7 +82,7 @@ fun AuthScreen(
         // Atmospheric Hero Art Header
         Image(
             painter = painterResource(id = R.drawable.img_sudan_ai_hero),
-            contentDescription = "SUDAN AI Atmospheric Banner",
+            contentDescription = "Sudan AI Atmospheric Banner",
             modifier = Modifier
                 .fillMaxWidth()
                 .height(300.dp),
@@ -112,8 +114,10 @@ fun AuthScreen(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                SudanAiBrandLogoPill()
                 LanguagePillToggle(
                     currentLanguage = currentLanguage,
                     onToggle = onLanguageChange,
@@ -121,7 +125,7 @@ fun AuthScreen(
                 )
             }
 
-            Spacer(Modifier.height(36.dp))
+            Spacer(Modifier.height(32.dp))
 
             SudanLogoAvatar(size = 96.dp)
 
@@ -132,7 +136,7 @@ fun AuthScreen(
                 fontFamily = SpaceGroteskFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 34.sp,
-                letterSpacing = 2.sp,
+                letterSpacing = 1.5.sp,
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
@@ -288,6 +292,9 @@ fun AuthScreen(
                     }
                 }
             }
+
+            Spacer(Modifier.height(16.dp))
+            DeveloperCreditBadge(modifier = Modifier.widthIn(max = 520.dp))
         }
     }
 }

@@ -61,6 +61,9 @@ class ChatViewModel(
     private val _attachedFile = MutableStateFlow<Pair<String, String>?>(null)
     val attachedFile: StateFlow<Pair<String, String>?> = _attachedFile.asStateFlow()
 
+    private val _showVipUpgradeDialog = MutableStateFlow(false)
+    val showVipUpgradeDialog: StateFlow<Boolean> = _showVipUpgradeDialog.asStateFlow()
+
     val sessionsState: StateFlow<UiState<List<ChatSession>>> = firestoreRepo.observeSessions(currentUserId)
         .map<List<ChatSession>, UiState<List<ChatSession>>> { sessions ->
             if (_activeSessionId.value == null && sessions.isNotEmpty()) {
@@ -140,6 +143,14 @@ class ChatViewModel(
         _errorMessage.value = null
     }
 
+    fun openVipUpgradeDialog() {
+        _showVipUpgradeDialog.value = true
+    }
+
+    fun dismissVipUpgradeDialog() {
+        _showVipUpgradeDialog.value = false
+    }
+
     fun deleteSession(sessionId: String) {
         viewModelScope.launch {
             firestoreRepo.deleteSession(currentUserId, sessionId).onSuccess {
@@ -163,8 +174,12 @@ class ChatViewModel(
         if (trimmed.isEmpty() && bitmap == null && file == null) return
         if (_isStreaming.value) return
 
-        if (userProfile != null && userProfile.dailyChatCount >= userProfile.dailyChatLimit) {
+        if (userProfile != null &&
+            !userProfile.isVip() &&
+            userProfile.dailyChatCount >= userProfile.effectiveDailyChatLimit()
+        ) {
             _errorMessage.value = quotaExceededMessage
+            _showVipUpgradeDialog.value = true
             return
         }
 

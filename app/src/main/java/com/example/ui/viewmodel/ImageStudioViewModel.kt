@@ -30,7 +30,8 @@ private const val TAG = "ImageStudioVM"
 class ImageStudioViewModel(
     private val aiRepo: AiRepository,
     private val firestoreRepo: FirestoreRepository,
-    private val currentUserId: String
+    private val currentUserId: String,
+    private val onImageGenerated: (String) -> Unit = {}
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<UiState<Bitmap>>(UiState.Idle)
@@ -94,6 +95,7 @@ class ImageStudioViewModel(
                     style = style,
                     status = "completed"
                 )
+                onImageGenerated(cleanPrompt)
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "Image generation timed out", e)
                 _uiState.value = UiState.Error("Image generation timed out after 60 seconds.")
@@ -110,10 +112,11 @@ class ImageStudioViewModel(
         fun provideFactory(
             aiRepo: AiRepository,
             firestoreRepo: FirestoreRepository,
-            currentUserId: String
+            currentUserId: String,
+            onImageGenerated: (String) -> Unit = {}
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                ImageStudioViewModel(aiRepo, firestoreRepo, currentUserId)
+                ImageStudioViewModel(aiRepo, firestoreRepo, currentUserId, onImageGenerated)
             }
         }
     }

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.core.model.NotificationCategory
 import com.example.core.model.ServiceIntegration
 import com.example.core.model.SubscriptionPlan
 import com.example.core.model.UiState
@@ -86,6 +87,33 @@ class AdminViewModel(
                 .onFailure { err ->
                     _actionMessage.value = err.localizedMessage ?: "Failed to update service."
                 }
+        }
+    }
+
+    fun publishAnnouncement(
+        category: NotificationCategory,
+        titleEn: String,
+        titleAr: String,
+        bodyEn: String,
+        bodyAr: String,
+        versionTag: String,
+        promoNote: String,
+        successMessage: String
+    ) {
+        viewModelScope.launch {
+            firestoreRepo.adminPublishAnnouncement(
+                category = category,
+                titleEn = titleEn,
+                titleAr = titleAr,
+                bodyEn = bodyEn,
+                bodyAr = bodyAr,
+                versionTag = versionTag,
+                promoNote = promoNote
+            ).onSuccess {
+                _actionMessage.value = successMessage
+            }.onFailure { err ->
+                _actionMessage.value = err.localizedMessage ?: "Failed to publish announcement."
+            }
         }
     }
 

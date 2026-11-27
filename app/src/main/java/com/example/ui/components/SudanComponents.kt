@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -58,8 +62,11 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.i18n.LocalSudanStrings
 import com.example.core.model.AppLanguage
+import com.example.ui.theme.BrandEmeraldGlow
+import com.example.ui.theme.BrandEmeraldGreen
+import com.example.ui.theme.BrandEmeraldSoft
+import com.example.ui.theme.BrandMatteBlack
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.SpaceGroteskFontFamily
 import com.example.ui.theme.SudanGold
 
@@ -81,21 +88,302 @@ fun SudanLogoAvatar(
             .border(
                 width = 1.5.dp,
                 brush = Brush.linearGradient(
-                    colors = listOf(MaterialTheme.colorScheme.primary, SudanGold)
+                    colors = listOf(BrandEmeraldGreen, BrandEmeraldGlow, SudanGold)
                 ),
                 shape = CircleShape
             )
-            .background(ObsidianBlack),
+            .background(BrandMatteBlack),
         contentAlignment = Alignment.Center
     ) {
         Image(
-            painter = painterResource(id = R.drawable.ic_sudan_ai_logo),
-            contentDescription = "SUDAN AI Logo",
+            painter = painterResource(id = R.drawable.ic_sudan_ai_monogram),
+            contentDescription = "S – Sudan AI Logo",
             modifier = Modifier
                 .size(size)
                 .clip(CircleShape),
-            contentScale = ContentScale.Crop
+            contentScale = ContentScale.Fit
         )
+    }
+}
+
+@Composable
+fun SudanAiBrandLogoPill(
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(50),
+        color = BrandMatteBlack,
+        border = BorderStroke(1.dp, BrandEmeraldGreen.copy(alpha = 0.75f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_sudan_ai_monogram),
+                contentDescription = "S – Sudan AI",
+                modifier = Modifier.size(22.dp)
+            )
+            Text(
+                text = "S – Sudan AI",
+                fontFamily = SpaceGroteskFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                color = BrandEmeraldGlow
+            )
+        }
+    }
+}
+
+@Composable
+fun GlowingEmeraldBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+    pulse: Boolean = true
+) {
+    val glowAlpha = if (pulse) {
+        val transition = rememberInfiniteTransition(label = "emerald_badge_glow")
+        val anim by transition.animateFloat(
+            initialValue = 0.28f,
+            targetValue = 0.78f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1400, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "emerald_glow_alpha"
+        )
+        anim
+    } else {
+        0.45f
+    }
+
+    Box(
+        modifier = modifier
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            BrandEmeraldGreen.copy(alpha = glowAlpha),
+                            BrandEmeraldGlow.copy(alpha = glowAlpha * 0.35f),
+                            Color.Transparent
+                        )
+                    ),
+                    radius = size.maxDimension * 0.85f
+                )
+            }
+    ) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = BrandMatteBlack,
+            border = BorderStroke(1.dp, BrandEmeraldGreen)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(BrandEmeraldGlow)
+                )
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = BrandEmeraldSoft
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun DeveloperCreditBadge(
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalSudanStrings.current
+    val transition = rememberInfiniteTransition(label = "dev_credit_glow")
+    val glowAlpha by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.65f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1800, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "dev_credit_alpha"
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .drawBehind {
+                drawRoundRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            BrandEmeraldGreen.copy(alpha = glowAlpha * 0.45f),
+                            BrandEmeraldGlow.copy(alpha = glowAlpha * 0.18f),
+                            Color.Transparent
+                        )
+                    )
+                )
+            }
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = BrandMatteBlack.copy(alpha = 0.94f),
+            border = BorderStroke(
+                1.2.dp,
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        BrandEmeraldGreen.copy(alpha = 0.7f),
+                        BrandEmeraldGlow,
+                        BrandEmeraldGreen.copy(alpha = 0.7f)
+                    )
+                )
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(BrandEmeraldGlow)
+                )
+                Text(
+                    text = strings.developerCreditBadge,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = BrandEmeraldSoft,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SudanSplashScreen(
+    onSkip: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalSudanStrings.current
+    Surface(
+        onClick = onSkip,
+        modifier = modifier,
+        color = BrandMatteBlack
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            BrandEmeraldGreen.copy(alpha = 0.22f),
+                            BrandMatteBlack
+                        )
+                    )
+                )
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Spacer(Modifier.weight(1f))
+                SudanLogoAvatar(size = 112.dp)
+                Text(
+                    text = "Sudan AI",
+                    fontFamily = SpaceGroteskFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 36.sp,
+                    letterSpacing = 1.5.sp,
+                    color = BrandEmeraldGlow
+                )
+                Text(
+                    text = strings.slogan,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color(0xFFF2FDF6)
+                )
+                SudanAiBrandLogoPill()
+                Spacer(Modifier.weight(1f))
+                DeveloperCreditBadge()
+            }
+        }
+    }
+}
+
+@Composable
+fun NotificationBellButton(
+    unreadCount: Int,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "bell_glow")
+    val glowAlpha by transition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 0.9f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "bell_glow_alpha"
+    )
+
+    IconButton(
+        onClick = onClick,
+        modifier = modifier
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (unreadCount > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications,
+                contentDescription = contentDescription,
+                tint = if (unreadCount > 0) BrandEmeraldGreen else MaterialTheme.colorScheme.onSurface
+            )
+            if (unreadCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 5.dp, y = (-4).dp)
+                        .drawBehind {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        BrandEmeraldGlow.copy(alpha = glowAlpha),
+                                        Color.Transparent
+                                    )
+                                ),
+                                radius = size.maxDimension * 1.15f
+                            )
+                        }
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(BrandEmeraldGreen)
+                        .border(1.dp, BrandMatteBlack, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (unreadCount > 9) "9+" else unreadCount.toString(),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = BrandMatteBlack
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -144,7 +432,7 @@ fun SudanBrandWordmark(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "SUDAN AI",
+                text = "Sudan AI",
                 fontFamily = SpaceGroteskFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp,
@@ -229,14 +517,14 @@ fun FormattedAiContent(
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFF060B09),
+                                color = Color(0xFF080808),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(Color(0xFF0D1813))
+                                            .background(Color(0xFF0E1411))
                                             .padding(horizontal = 12.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
@@ -245,7 +533,7 @@ fun FormattedAiContent(
                                             text = segment.language.uppercase(),
                                             fontFamily = JetBrainsMonoFontFamily,
                                             fontSize = 11.sp,
-                                            color = SudanGold
+                                            color = BrandEmeraldGreen
                                         )
                                         TextButton(
                                             onClick = {
@@ -261,13 +549,13 @@ fun FormattedAiContent(
                                                 imageVector = Icons.Rounded.ContentCopy,
                                                 contentDescription = strings.copyCode,
                                                 modifier = Modifier.size(14.dp),
-                                                tint = MaterialTheme.colorScheme.primary
+                                                tint = BrandEmeraldGreen
                                             )
                                             Spacer(Modifier.width(4.dp))
                                             Text(
                                                 text = strings.copyCode,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary
+                                                color = BrandEmeraldGreen
                                             )
                                         }
                                     }
@@ -317,7 +605,7 @@ fun NeonShimmerBox(
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(
             width = 1.5.dp,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = alpha)
+            color = BrandEmeraldGreen.copy(alpha = alpha)
         )
     ) {
         Column(
@@ -331,7 +619,7 @@ fun NeonShimmerBox(
                 modifier = Modifier
                     .size(56.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = alpha * 0.35f)),
+                    .background(BrandEmeraldGreen.copy(alpha = alpha * 0.35f)),
                 contentAlignment = Alignment.Center
             ) {
                 SudanLogoAvatar(size = 42.dp)
@@ -339,7 +627,7 @@ fun NeonShimmerBox(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary
+                color = BrandEmeraldGreen
             )
         }
     }

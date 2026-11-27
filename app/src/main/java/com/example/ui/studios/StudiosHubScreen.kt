@@ -1,5 +1,6 @@
 package com.example.ui.studios
 
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -8,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,9 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -28,6 +32,8 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -53,11 +59,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.i18n.LocalSudanStrings
 import com.example.core.model.AppLanguage
@@ -65,10 +74,18 @@ import com.example.core.model.ServiceIntegration
 import com.example.core.model.StudioCreation
 import com.example.core.model.UiState
 import com.example.ui.components.FormattedAiContent
+import com.example.ui.components.GlowingEmeraldBadge
 import com.example.ui.components.MediaHelper
 import com.example.ui.components.NeonShimmerBox
+import com.example.ui.components.NotificationBellButton
 import com.example.ui.components.copyToClipboard
+import com.example.ui.theme.BrandEmeraldGlow
+import com.example.ui.theme.BrandEmeraldGreen
+import com.example.ui.theme.BrandEmeraldSoft
+import com.example.ui.theme.BrandMatteBlack
 import com.example.ui.theme.SudanGold
+import com.example.ui.theme.TextPrimaryDark
+import com.example.ui.theme.TextSecondaryDark
 import com.example.ui.viewmodel.CreativeStudiosViewModel
 import kotlinx.coroutines.launch
 
@@ -78,6 +95,8 @@ fun StudiosHubScreen(
     viewModel: CreativeStudiosViewModel,
     integrations: List<ServiceIntegration>,
     currentLanguage: AppLanguage,
+    unreadNotificationCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalSudanStrings.current
@@ -99,11 +118,24 @@ fun StudiosHubScreen(
     ) {
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = strings.studiosTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = strings.studiosTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    NotificationBellButton(
+                        unreadCount = unreadNotificationCount,
+                        contentDescription = strings.notificationsTitle,
+                        onClick = onOpenNotifications
+                    )
+                }
                 SecondaryTabRow(
                     selectedTabIndex = selectedTab,
                     containerColor = MaterialTheme.colorScheme.surface
@@ -125,6 +157,12 @@ fun StudiosHubScreen(
                         onClick = { selectedTab = 2 },
                         text = { Text(strings.tabMusicStudio) },
                         icon = { Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    )
+                    Tab(
+                        selected = selectedTab == 3,
+                        onClick = { selectedTab = 3 },
+                        text = { Text(strings.tabTasbihStudio) },
+                        icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     )
                 }
             }
@@ -157,6 +195,7 @@ fun StudiosHubScreen(
                     viewModel.generateMusicLyricsAndPrompt(prompt, style, currentLanguage.code)
                 }
             )
+            3 -> SmartTasbihTab()
         }
     }
 }
@@ -671,3 +710,167 @@ private fun CreationHistoryCard(item: StudioCreation) {
         }
     }
 }
+
+@Composable
+private fun SmartTasbihTab() {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val strings = LocalSudanStrings.current
+
+    val prefs = remember(context) {
+        context.applicationContext.getSharedPreferences("sudan_ai_tasbih_prefs", Context.MODE_PRIVATE)
+    }
+    var sessionCount by rememberSaveable { mutableIntStateOf(0) }
+    var lifetimeCount by remember { mutableIntStateOf(prefs.getInt("lifetime_tasbih", 0)) }
+    val dhikrList = remember {
+        listOf(
+            "سبحان الله",
+            "الحمد لله",
+            "الله أكبر",
+            "لا إله إلا الله",
+            "أستغفر الله العظيم"
+        )
+    }
+    var selectedDhikr by rememberSaveable { mutableStateOf(dhikrList.first()) }
+    var targetRound by rememberSaveable { mutableIntStateOf(33) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        GlowingEmeraldBadge(text = strings.tasbihFreeUnlimitedBadge, pulse = true)
+
+        Text(
+            text = strings.tasbihTitle,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = strings.tasbihSubtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            dhikrList.forEach { dhikr ->
+                FilterChip(
+                    selected = selectedDhikr == dhikr,
+                    onClick = { selectedDhikr = dhikr },
+                    label = { Text(dhikr) }
+                )
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(33, 99, 0).forEach { goal ->
+                FilterChip(
+                    selected = targetRound == goal,
+                    onClick = { targetRound = goal },
+                    label = { Text(if (goal == 0) "∞" else "$goal") }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        Surface(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                sessionCount = if (targetRound > 0 && sessionCount >= targetRound) 1 else sessionCount + 1
+                lifetimeCount += 1
+                prefs.edit().putInt("lifetime_tasbih", lifetimeCount).apply()
+            },
+            shape = CircleShape,
+            color = BrandMatteBlack,
+            border = BorderStroke(3.dp, BrandEmeraldGreen),
+            modifier = Modifier
+                .size(210.dp)
+                .testTag("tasbih_tap_circle")
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = selectedDhikr,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = BrandEmeraldSoft,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = sessionCount.toString(),
+                        fontSize = 48.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = BrandEmeraldGlow
+                    )
+                    if (targetRound > 0) {
+                        Text(
+                            text = "/ $targetRound",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextSecondaryDark
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.TouchApp,
+                        contentDescription = null,
+                        tint = BrandEmeraldGreen,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = BrandMatteBlack,
+            border = BorderStroke(1.dp, BrandEmeraldGreen.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = strings.tasbihTotalLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondaryDark
+                    )
+                    Text(
+                        text = lifetimeCount.toString(),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = BrandEmeraldGlow
+                    )
+                }
+                OutlinedButton(
+                    onClick = { sessionCount = 0 },
+                    border = BorderStroke(1.dp, BrandEmeraldGreen)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        tint = BrandEmeraldSoft,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(strings.tasbihResetBtn, color = TextPrimaryDark)
+                }
+            }
+        }
+    }
+}
+

@@ -2,16 +2,20 @@ package com.example.data.repository
 
 import android.content.Context
 import com.example.R
+import com.example.core.config.Constants
 import com.example.core.firebase.OperationType
 import com.example.core.firebase.handleFirestoreError
+import com.example.core.model.AppAnnouncement
 import com.example.core.model.AppLanguage
 import com.example.core.model.AppThemeMode
 import com.example.core.model.ChatMessage
 import com.example.core.model.ChatMode
 import com.example.core.model.ChatSession
+import com.example.core.model.NotificationCategory
 import com.example.core.model.ServiceIntegration
 import com.example.core.model.StudioCreation
 import com.example.core.model.SubscriptionPlan
+import com.example.core.model.UserNotification
 import com.example.core.model.UserProfile
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -54,18 +58,31 @@ class FirestoreRepository(
         return sdf.format(Date())
     }
 
-    suspend fun ensureUserProfile(firebaseUser: FirebaseUser): Result<UserProfile> {
+    data class UserSyncOutcome(
+        val profile: UserProfile,
+        val isNewUser: Boolean,
+        val dailyResetOccurred: Boolean,
+        val currentUtcDate: String
+    )
+
+    suspend fun ensureUserProfile(firebaseUser: FirebaseUser): Result<UserProfile> =
+        ensureUserProfileWithOutcome(firebaseUser).map { it.profile }
+
+    suspend fun ensureUserProfileWithOutcome(firebaseUser: FirebaseUser): Result<UserSyncOutcome> {
         val uid = firebaseUser.uid
         val path = "users/$uid"
         return try {
             val docRef = db.collection("users").document(uid)
             val snap = docRef.get().await()
             val today = currentUtcDateString()
+            var isNewUser = false
+            var dailyResetOccurred = false
 
             if (!snap.exists()) {
+                isNewUser = true
                 val email = firebaseUser.email.orEmpty()
                 val displayName = firebaseUser.displayName?.takeIf { it.isNotBlank() }
-                    ?: email.substringBefore("@").ifBlank { "SUDAN AI User" }
+                    ?: email.substringBefore("@").ifBlank { "Sudan AI User" }
                 val isBootstrapAdmin = firebaseUser.isEmailVerified &&
                     email.equals("mr7853026@gmail.com", ignoreCase = true)
 
@@ -81,6 +98,7 @@ class FirestoreRepository(
                     "dailyImageCount" to 0L,
                     "dailyChatLimit" to SubscriptionPlan.FREE.dailyChatLimit,
                     "dailyImageLimit" to SubscriptionPlan.FREE.dailyImageLimit,
+                    "bonusChatMessages" to 0L,
                     "totalRequests" to 0L,
                     "lastUsageDate" to today,
                     "language" to AppLanguage.AR.code,
@@ -96,11 +114,25 @@ class FirestoreRepository(
             } else {
                 val profile = snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 if (profile != null && profile.lastUsageDate != today && profile.accountStatus == "active") {
+                    dailyResetOccurred = true
+                    val rolloverUpdates = mutableMapOf<String, Any>(
+                        "dailyChatCount" to 0L,
+                        "dailyImageCount" to 0L,
+                        "bonusChatMessages" to 0L,
+                        "lastUsageDate" to today,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    if (profile.plan == "free" && profile.dailyChatLimit != SubscriptionPlan.FREE.dailyChatLimit) {
+                        rolloverUpdates["dailyChatLimit"] = SubscriptionPlan.FREE.dailyChatLimit
+                    }
+                    docRef.update(rolloverUpdates).await()
+                } else if (profile != null && profile.plan == "free" &&
+                    profile.dailyChatLimit > SubscriptionPlan.FREE.dailyChatLimit &&
+                    profile.accountStatus == "active"
+                ) {
                     docRef.update(
                         mapOf(
-                            "dailyChatCount" to 0L,
-                            "dailyImageCount" to 0L,
-                            "lastUsageDate" to today,
+                            "dailyChatLimit" to SubscriptionPlan.FREE.dailyChatLimit,
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
                     ).await()
@@ -115,7 +147,14 @@ class FirestoreRepository(
                 UserProfile::class.java,
                 DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
             ) ?: UserProfile(userId = uid)
-            Result.success(finalProfile)
+            Result.success(
+                UserSyncOutcome(
+                    profile = finalProfile,
+                    isNewUser = isNewUser,
+                    dailyResetOccurred = dailyResetOccurred,
+                    currentUtcDate = today
+                )
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -190,6 +229,10 @@ class FirestoreRepository(
             if (resetDaily) {
                 updates["dailyChatCount"] = if (isImageRequest) 0L else 1L
                 updates["dailyImageCount"] = if (isImageRequest) 1L else 0L
+                updates["bonusChatMessages"] = 0L
+                if (current?.plan == "free") {
+                    updates["dailyChatLimit"] = SubscriptionPlan.FREE.dailyChatLimit
+                }
             } else {
                 if (isImageRequest) {
                     updates["dailyImageCount"] = FieldValue.increment(1L)
@@ -199,6 +242,68 @@ class FirestoreRepository(
             }
             docRef.update(updates).await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun redeemVipActivationCode(userId: String, rawCode: String): Result<String> {
+        val path = "users/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Refusing cross-user VIP activation." }
+            val normalizedCode = rawCode.trim().uppercase(Locale.US)
+            if (!Constants.VIP_ACTIVATION_CODES.contains(normalizedCode)) {
+                return Result.failure(IllegalArgumentException("INVALID_VIP_CODE"))
+            }
+            db.collection("users").document(userId).update(
+                mapOf(
+                    "plan" to SubscriptionPlan.PRO.key,
+                    "vipActivationCode" to normalizedCode,
+                    "dailyChatLimit" to SubscriptionPlan.PRO.dailyChatLimit,
+                    "dailyImageLimit" to SubscriptionPlan.PRO.dailyImageLimit,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(normalizedCode)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun grantRewardedBonusMessages(userId: String): Result<Long> {
+        val path = "users/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Refusing cross-user bonus reward." }
+            val docRef = db.collection("users").document(userId)
+            val snap = docRef.get().await()
+            val current = snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            val today = currentUtcDateString()
+            val resetDaily = current != null && current.lastUsageDate != today
+            val currentBonus = if (resetDaily) 0L else (current?.bonusChatMessages ?: 0L)
+            val nextBonus = (currentBonus + Constants.REWARDED_AD_BONUS_MESSAGES).coerceAtMost(50L)
+
+            val updates = mutableMapOf<String, Any>(
+                "bonusChatMessages" to nextBonus,
+                "lastUsageDate" to today,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (resetDaily) {
+                updates["dailyChatCount"] = 0L
+                updates["dailyImageCount"] = 0L
+                if (current?.plan == "free") {
+                    updates["dailyChatLimit"] = SubscriptionPlan.FREE.dailyChatLimit
+                }
+            }
+            docRef.update(updates).await()
+            Result.success(nextBonus)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -266,7 +371,7 @@ class FirestoreRepository(
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Refusing cross-user session creation." }
-            val safeTitle = title.trim().ifBlank { "SUDAN AI Chat" }.take(150)
+            val safeTitle = title.trim().ifBlank { "Sudan AI Chat" }.take(150)
             val docRef = db.collection("users").document(userId).collection("sessions").document()
             val payload = mapOf(
                 "userId" to userId,
@@ -406,6 +511,189 @@ class FirestoreRepository(
                 "outputText" to outputText.take(100_000),
                 "style" to style.take(100),
                 "status" to status,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- User Notifications & Global Announcements ---
+
+    fun observeNotifications(userId: String): Flow<List<UserNotification>> {
+        val path = "users/$userId/notifications"
+        return db.collection("users").document(userId).collection("notifications")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(60)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    UserNotification::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+            }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                if (auth.currentUser?.uid == userId) {
+                    handleFirestoreError(firestoreError ?: error, OperationType.LIST, path)
+                }
+                throw error
+            }
+    }
+
+    suspend fun createUserNotification(
+        userId: String,
+        category: NotificationCategory,
+        title: String,
+        body: String,
+        promoNote: String = "",
+        isVipAdFree: Boolean = false,
+        targetTab: Int = category.defaultTargetTab,
+        documentId: String? = null
+    ): Result<Unit> {
+        val path = "users/$userId/notifications"
+        return try {
+            requireUserId()
+            val col = db.collection("users").document(userId).collection("notifications")
+            val docRef = if (!documentId.isNullOrBlank()) col.document(documentId) else col.document()
+            if (!documentId.isNullOrBlank() && docRef.get().await().exists()) {
+                return Result.success(Unit)
+            }
+            // Enforce VIP ad-free invariant before writing
+            val safePromo = if (isVipAdFree) "" else promoNote.trim().take(300)
+            val payload = mapOf(
+                "userId" to userId,
+                "category" to category.key,
+                "title" to title.trim().ifBlank { "Sudan AI" }.take(150),
+                "body" to body.trim().ifBlank { " " }.take(2000),
+                "promoNote" to safePromo,
+                "isVipAdFree" to isVipAdFree,
+                "isRead" to false,
+                "targetTab" to targetTab.coerceIn(-1, 10),
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markNotificationRead(userId: String, notificationId: String): Result<Unit> {
+        val path = "users/$userId/notifications/$notificationId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Refusing cross-user notification update." }
+            db.collection("users").document(userId)
+                .collection("notifications").document(notificationId)
+                .update("isRead", true)
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markAllNotificationsRead(userId: String, unreadIds: List<String>): Result<Unit> {
+        val path = "users/$userId/notifications"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Refusing cross-user notification update." }
+            if (unreadIds.isEmpty()) return Result.success(Unit)
+            val col = db.collection("users").document(userId).collection("notifications")
+            val batch = db.batch()
+            unreadIds.take(50).forEach { id ->
+                batch.update(col.document(id), "isRead", true)
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteNotification(userId: String, notificationId: String): Result<Unit> {
+        val path = "users/$userId/notifications/$notificationId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Refusing cross-user notification delete." }
+            db.collection("users").document(userId)
+                .collection("notifications").document(notificationId)
+                .delete()
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeAnnouncements(): Flow<List<AppAnnouncement>> {
+        val path = "announcements"
+        return db.collection("announcements")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(20)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    AppAnnouncement::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+            }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                handleFirestoreError(firestoreError ?: error, OperationType.LIST, path)
+                throw error
+            }
+    }
+
+    suspend fun adminPublishAnnouncement(
+        category: NotificationCategory,
+        titleEn: String,
+        titleAr: String,
+        bodyEn: String,
+        bodyAr: String,
+        versionTag: String,
+        promoNote: String
+    ): Result<Unit> {
+        val path = "announcements"
+        return try {
+            val adminUid = requireUserId()
+            val col = db.collection("announcements")
+            val docRef = col.document()
+            val safeCategory = if (category == NotificationCategory.APP_UPDATE) "app_update" else "ai_assistant"
+            val payload = mapOf(
+                "announcementId" to docRef.id,
+                "category" to safeCategory,
+                "titleEn" to titleEn.trim().ifBlank { "Sudan AI Update" }.take(150),
+                "titleAr" to titleAr.trim().ifBlank { "تحديث Sudan AI" }.take(150),
+                "bodyEn" to bodyEn.trim().ifBlank { " " }.take(2000),
+                "bodyAr" to bodyAr.trim().ifBlank { " " }.take(2000),
+                "versionTag" to versionTag.trim().take(50),
+                "promoNote" to promoNote.trim().take(300),
+                "createdBy" to adminUid,
                 "createdAt" to FieldValue.serverTimestamp()
             )
             docRef.set(payload).await()

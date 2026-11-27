@@ -1,3 +1,5 @@
 <resources>
-    <string name="app_name">SUDAN AI</string>
+    <string name="app_name">Sudan AI</string>
+    <!-- Official Google AdMob Test App ID; replace with your real AdMob App ID before Play Store release -->
+    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
 </resources>

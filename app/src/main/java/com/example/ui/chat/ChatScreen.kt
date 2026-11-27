@@ -77,6 +77,7 @@ import com.example.core.model.UiState
 import com.example.core.model.UserProfile
 import com.example.ui.components.FormattedAiContent
 import com.example.ui.components.MediaHelper
+import com.example.ui.components.NotificationBellButton
 import com.example.ui.components.SudanLogoAvatar
 import com.example.ui.theme.SudanGold
 import com.example.ui.viewmodel.ChatViewModel
@@ -87,6 +88,9 @@ import kotlinx.coroutines.launch
 fun ChatScreen(
     viewModel: ChatViewModel,
     userProfile: UserProfile?,
+    unreadNotificationCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
+    onOpenVipDialog: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -169,23 +173,30 @@ fun ChatScreen(
                         SudanLogoAvatar(size = 38.dp)
                         Column {
                             Text(
-                                text = strings.brandArabic,
+                                text = strings.brandName,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            val quotaSubline = when {
+                                userProfile == null -> strings.slogan
+                                userProfile.isVip() -> "${strings.unlimitedLabel} • VIP"
+                                else -> "${userProfile.dailyChatCount}/${userProfile.effectiveDailyChatLimit()} • FREE"
+                            }
                             Text(
-                                text = if (userProfile != null) {
-                                    "${userProfile.dailyChatCount}/${userProfile.dailyChatLimit} • ${userProfile.plan.uppercase()}"
-                                } else {
-                                    strings.slogan
-                                },
+                                text = quotaSubline,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        NotificationBellButton(
+                            unreadCount = unreadNotificationCount,
+                            contentDescription = strings.notificationsTitle,
+                            onClick = onOpenNotifications,
+                            modifier = Modifier.testTag("chat_notifications_button")
+                        )
                         IconButton(
                             onClick = { showHistorySheet = true },
                             modifier = Modifier.testTag("chat_history_button")
@@ -249,6 +260,19 @@ fun ChatScreen(
                         },
                         label = { Text("Argon 4", style = MaterialTheme.typography.labelLarge) }
                     )
+                    if (userProfile != null && !userProfile.isVip()) {
+                        FilterChip(
+                            selected = false,
+                            onClick = onOpenVipDialog,
+                            label = {
+                                Text(
+                                    text = strings.upgradeToVipBtn,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = SudanGold
+                                )
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -307,6 +331,15 @@ fun ChatScreen(
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.weight(1f)
                     )
+                    if (errorMessage == strings.quotaReachedChat && userProfile?.isVip() != true) {
+                        TextButton(onClick = onOpenVipDialog) {
+                            Text(
+                                text = strings.upgradeToVipBtn,
+                                color = SudanGold,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                     IconButton(onClick = { viewModel.clearError() }) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
@@ -607,6 +640,7 @@ private fun EmptyChatState(
 
 @Composable
 private fun ChatBubble(message: ChatMessage) {
+    val strings = LocalSudanStrings.current
     val isUser = message.sender == "user"
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -636,7 +670,7 @@ private fun ChatBubble(message: ChatMessage) {
                     ) {
                         SudanLogoAvatar(size = 22.dp)
                         Text(
-                            text = "SUDAN AI",
+                            text = strings.brandName,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary
                         )
