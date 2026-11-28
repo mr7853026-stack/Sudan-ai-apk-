@@ -830,11 +830,11 @@ class FirestoreRepository(
             mapOf(
                 "serviceKey" to "video_api",
                 "displayNameEn" to "AI Video Rendering",
-                "displayNameAr" to "استوديو رندر الفيديو",
-                "provider" to "External Video API (Veo / Runway)",
-                "connected" to false,
-                "enabled" to false,
-                "endpointNote" to "Storyboard active via Gemini; video MP4 render awaits external API backend.",
+                "displayNameAr" to "استوديو توليد الفيديو",
+                "provider" to "Hugging Face Inference API (Wan-AI/Wan2.1-T2V-1.3B)",
+                "connected" to true,
+                "enabled" to true,
+                "endpointNote" to "Active via Hugging Face Inference API (https://huggingface.co) using Wan-AI/Wan2.1-T2V-1.3B.",
                 "updatedBy" to adminUid,
                 "updatedAt" to FieldValue.serverTimestamp()
             ),

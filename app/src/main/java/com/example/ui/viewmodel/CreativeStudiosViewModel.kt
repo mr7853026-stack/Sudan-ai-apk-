@@ -19,15 +19,20 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 
 private const val TAG = "CreativeStudiosVM"
 
 class CreativeStudiosViewModel(
     private val aiRepo: AiRepository,
-    private val firestoreRepo: FirestoreRepository,
-    private val currentUserId: String
+    private val firestoreRepo: FirestoreRepository?,
+    private val currentUserId: String,
+    private val cacheDir: File? = null
 ) : ViewModel() {
 
     private val _codeState = MutableStateFlow<UiState<String>>(UiState.Idle)
@@ -36,25 +41,32 @@ class CreativeStudiosViewModel(
     private val _videoState = MutableStateFlow<UiState<String>>(UiState.Idle)
     val videoState: StateFlow<UiState<String>> = _videoState.asStateFlow()
 
+    private val _videoGenerationState = MutableStateFlow<UiState<File>>(UiState.Idle)
+    val videoGenerationState: StateFlow<UiState<File>> = _videoGenerationState.asStateFlow()
+
+    private val _videoStatusNote = MutableStateFlow<String?>(null)
+    val videoStatusNote: StateFlow<String?> = _videoStatusNote.asStateFlow()
+
     private val _videoReferenceBitmap = MutableStateFlow<Bitmap?>(null)
     val videoReferenceBitmap: StateFlow<Bitmap?> = _videoReferenceBitmap.asStateFlow()
 
     private val _musicState = MutableStateFlow<UiState<String>>(UiState.Idle)
     val musicState: StateFlow<UiState<String>> = _musicState.asStateFlow()
 
-    val creationsHistory: StateFlow<List<StudioCreation>> = firestoreRepo.observeCreations(currentUserId)
-        .catch { error ->
-            val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (firestoreError == null && error is CancellationException) throw error
-            emit(emptyList())
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = emptyList()
-        )
+    val creationsHistory: StateFlow<List<StudioCreation>> =
+        (firestoreRepo?.observeCreations(currentUserId) ?: emptyFlow())
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                emit(emptyList())
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000L),
+                initialValue = emptyList()
+            )
 
     fun setVideoReferenceBitmap(bitmap: Bitmap?) {
         _videoReferenceBitmap.value = bitmap
@@ -89,8 +101,8 @@ class CreativeStudiosViewModel(
 
                 val reply = aiRepo.generateSingleReply(prompt, useAdvancedModel = useAdvancedModel)
                 _codeState.value = UiState.Success(reply)
-                firestoreRepo.recordUsageIncrement(currentUserId, isImageRequest = false)
-                firestoreRepo.saveStudioCreation(
+                firestoreRepo?.recordUsageIncrement(currentUserId, isImageRequest = false)
+                firestoreRepo?.saveStudioCreation(
                     userId = currentUserId,
                     studioType = "code",
                     title = "$action • $languageStack",
@@ -106,6 +118,51 @@ class CreativeStudiosViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "Code assistant failed", e)
                 _codeState.value = UiState.Error(e.localizedMessage ?: "Code assistant failed.")
+            }
+        }
+    }
+
+    fun generateHuggingFaceVideo(prompt: String) {
+        val cleanPrompt = prompt.trim()
+        if (cleanPrompt.isEmpty()) return
+
+        viewModelScope.launch {
+            _videoGenerationState.value = UiState.Loading
+            _videoStatusNote.value = null
+            try {
+                val baseDir = cacheDir ?: File(System.getProperty("java.io.tmpdir") ?: "/tmp")
+                val videoDir = File(baseDir, "sudan_ai_videos").apply { mkdirs() }
+                val outputFile = File(videoDir, "wan21_${System.currentTimeMillis()}.mp4")
+                val generatedFile = aiRepo.generateHuggingFaceVideo(
+                    prompt = cleanPrompt,
+                    outputFile = outputFile,
+                    onStatus = { statusText -> _videoStatusNote.value = statusText }
+                )
+                _videoGenerationState.value = UiState.Success(generatedFile)
+                _videoStatusNote.value = null
+                withTimeoutOrNull(4_000L) {
+                    firestoreRepo?.recordUsageIncrement(currentUserId, isImageRequest = false)
+                    firestoreRepo?.saveStudioCreation(
+                        userId = currentUserId,
+                        studioType = "video",
+                        title = cleanPrompt.take(80),
+                        prompt = cleanPrompt,
+                        outputText = "MP4 generated via Wan-AI/Wan2.1-T2V-1.3B (${generatedFile.length() / 1024} KB)",
+                        style = "Wan-AI/Wan2.1-T2V-1.3B",
+                        status = "completed"
+                    )
+                }
+            } catch (e: TimeoutCancellationException) {
+                _videoStatusNote.value = null
+                _videoGenerationState.value = UiState.Error("انتهت مهلة توليد الفيديو عبر Hugging Face (180 ثانية).")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Hugging Face video generation failed", e)
+                _videoStatusNote.value = null
+                _videoGenerationState.value = UiState.Error(
+                    e.localizedMessage ?: "فشل إنشاء الفيديو عبر Hugging Face."
+                )
             }
         }
     }
@@ -129,16 +186,18 @@ class CreativeStudiosViewModel(
                     languageCode = uiLangCode
                 )
                 _videoState.value = UiState.Success(result)
-                firestoreRepo.recordUsageIncrement(currentUserId, isImageRequest = false)
-                firestoreRepo.saveStudioCreation(
-                    userId = currentUserId,
-                    studioType = "video",
-                    title = cleanPrompt.take(80),
-                    prompt = cleanPrompt,
-                    outputText = result,
-                    style = mode,
-                    status = "api_required"
-                )
+                withTimeoutOrNull(4_000L) {
+                    firestoreRepo?.recordUsageIncrement(currentUserId, isImageRequest = false)
+                    firestoreRepo?.saveStudioCreation(
+                        userId = currentUserId,
+                        studioType = "video",
+                        title = cleanPrompt.take(80),
+                        prompt = cleanPrompt,
+                        outputText = result,
+                        style = mode,
+                        status = "completed"
+                    )
+                }
             } catch (e: TimeoutCancellationException) {
                 _videoState.value = UiState.Error("Storyboard generation timed out.")
             } catch (e: CancellationException) {
@@ -167,8 +226,8 @@ class CreativeStudiosViewModel(
                     languageCode = uiLangCode
                 )
                 _musicState.value = UiState.Success(result)
-                firestoreRepo.recordUsageIncrement(currentUserId, isImageRequest = false)
-                firestoreRepo.saveStudioCreation(
+                firestoreRepo?.recordUsageIncrement(currentUserId, isImageRequest = false)
+                firestoreRepo?.saveStudioCreation(
                     userId = currentUserId,
                     studioType = "music",
                     title = cleanPrompt.take(80),
@@ -192,10 +251,11 @@ class CreativeStudiosViewModel(
         fun provideFactory(
             aiRepo: AiRepository,
             firestoreRepo: FirestoreRepository,
-            currentUserId: String
+            currentUserId: String,
+            cacheDir: File? = null
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                CreativeStudiosViewModel(aiRepo, firestoreRepo, currentUserId)
+                CreativeStudiosViewModel(aiRepo, firestoreRepo, currentUserId, cacheDir)
             }
         }
     }

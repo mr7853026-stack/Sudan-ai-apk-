@@ -12,6 +12,7 @@ import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.OutputStream
 
 object MediaHelper {
@@ -84,6 +85,42 @@ object MediaHelper {
                     bitmap.compress(Bitmap.CompressFormat.PNG, 100, bos)
                     out.write(bos.toByteArray())
                 } ?: return@withContext false
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    contentValues.clear()
+                    contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    resolver.update(uri, contentValues, null, null)
+                }
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+    suspend fun saveVideoToGallery(context: Context, sourceFile: File, title: String = "SudanAI_Video"): Boolean =
+        withContext(Dispatchers.IO) {
+            try {
+                if (!sourceFile.exists() || sourceFile.length() == 0L) return@withContext false
+                val safePrefix = title.replace(Regex("[^A-Za-z0-9_-]"), "_").take(24).ifBlank { "SUDAN_AI" }
+                val fileName = "${safePrefix}_${System.currentTimeMillis()}.mp4"
+                val contentValues = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/SudanAI")
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, contentValues)
+                    ?: return@withContext false
+
+                val stream = resolver.openOutputStream(uri) ?: return@withContext false
+                stream.use { out ->
+                    sourceFile.inputStream().use { input ->
+                        input.copyTo(out)
+                    }
+                }
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     contentValues.clear()

@@ -19,6 +19,7 @@ import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -27,6 +28,7 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
@@ -44,12 +46,20 @@ class AiRepository(
 ) {
 
     internal var restBaseUrl: String = DEFAULT_GEMINI_REST_BASE_URL
+    internal var huggingFaceInferenceBaseUrl: String = Constants.HUGGING_FACE_INFERENCE_BASE_URL
 
     internal fun hasCustomApiKey(): Boolean =
         !apiKeyStore?.getGeminiApiKey()?.trim().isNullOrEmpty()
 
+    internal fun hasHuggingFaceToken(): Boolean =
+        !apiKeyStore?.getHuggingFaceToken()?.trim().isNullOrEmpty()
+
     internal fun buildRestEndpointUrl(modelName: String = REST_FLASH_MODEL): String =
         "$restBaseUrl/v1beta/models/$modelName:generateContent"
+
+    internal fun buildHuggingFaceVideoEndpointUrl(
+        modelId: String = Constants.HUGGING_FACE_VIDEO_MODEL
+    ): String = "$huggingFaceInferenceBaseUrl/$modelId"
 
     private val systemInstructionText = """
         You are Sudan AI (سودان AI), a world-class AI platform developed from Sudan for global users.
@@ -394,6 +404,180 @@ class AiRepository(
 
             imagePart?.image
                 ?: throw IllegalStateException("No image was returned by the model.")
+        }
+    }
+
+    suspend fun generateHuggingFaceVideo(
+        prompt: String,
+        outputFile: File,
+        onStatus: (String) -> Unit = {}
+    ): File = withTimeout(180_000L) {
+        val token = apiKeyStore?.getHuggingFaceToken()?.trim().orEmpty()
+        if (token.isBlank()) {
+            throw IllegalStateException("يرجى إدخال وحفظ مفتاح Hugging Face Token (يبدأ بـ hf_) في صفحة الحساب أولاً.")
+        }
+        if (!token.startsWith("hf_")) {
+            throw IllegalStateException("مفتاح Hugging Face Token يجب أن يبدأ بـ hf_.")
+        }
+
+        val cleanPrompt = prompt.trim()
+        if (cleanPrompt.isBlank()) {
+            throw IllegalStateException("يرجى إدخال وصف نصي للفيديو.")
+        }
+
+        withContext(Dispatchers.IO) {
+            val endpoint = buildHuggingFaceVideoEndpointUrl()
+            val payloadJson = JSONObject().apply {
+                put("inputs", cleanPrompt)
+            }.toString()
+
+            val maxAttempts = 3
+            var attempt = 0
+            while (true) {
+                attempt += 1
+                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20_000
+                    readTimeout = 150_000
+                    doInput = true
+                    doOutput = true
+                    instanceFollowRedirects = true
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    setRequestProperty("Accept", "video/mp4, application/octet-stream, application/json")
+                }
+                val completionHandle = coroutineContext[Job]?.invokeOnCompletion {
+                    runCatching { conn.disconnect() }
+                }
+
+                try {
+                    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                        writer.write(payloadJson)
+                        writer.flush()
+                    }
+
+                    val statusCode = conn.responseCode
+                    if (statusCode == 503 && attempt < maxAttempts) {
+                        val errText = (conn.errorStream ?: runCatching { conn.inputStream }.getOrNull())
+                            ?.bufferedReader(Charsets.UTF_8)
+                            ?.use { it.readText() }
+                            .orEmpty()
+                        val estimatedSecs = runCatching {
+                            JSONObject(errText).optDouble("estimated_time", 10.0)
+                        }.getOrDefault(10.0).coerceIn(3.0, 20.0)
+                        onStatus("Wan-AI/Wan2.1-T2V-1.3B loading (${estimatedSecs.toInt()}s)...")
+                        delay((estimatedSecs * 1000.0).toLong().coerceAtMost(12_000L))
+                        continue
+                    }
+
+                    if (statusCode !in 200..299) {
+                        val errText = (conn.errorStream ?: runCatching { conn.inputStream }.getOrNull())
+                            ?.bufferedReader(Charsets.UTF_8)
+                            ?.use { it.readText() }
+                            .orEmpty()
+                        throw IllegalStateException(parseHuggingFaceApiError(statusCode, errText))
+                    }
+
+                    val contentType = conn.contentType.orEmpty().lowercase()
+                    outputFile.parentFile?.mkdirs()
+
+                    if (contentType.contains("application/json")) {
+                        val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        val json = runCatching { JSONObject(body) }.getOrNull()
+                            ?: throw IllegalStateException("Invalid JSON response from Hugging Face.")
+                        if (json.has("error")) {
+                            throw IllegalStateException(parseHuggingFaceApiError(statusCode, body))
+                        }
+                        val videoUrl = json.optString("url")
+                            .ifBlank { json.optJSONObject("video")?.optString("url").orEmpty() }
+                        val base64Video = json.optString("video")
+                        when {
+                            videoUrl.startsWith("http://") || videoUrl.startsWith("https://") -> {
+                                downloadBinaryFile(videoUrl, token, outputFile)
+                            }
+                            base64Video.isNotBlank() && !base64Video.startsWith("{") -> {
+                                val cleanedB64 = base64Video.substringAfter("base64,", base64Video)
+                                val decoded = Base64.decode(cleanedB64, Base64.DEFAULT)
+                                outputFile.writeBytes(decoded)
+                            }
+                            else -> throw IllegalStateException("Hugging Face did not return an MP4 video stream.")
+                        }
+                    } else {
+                        conn.inputStream.use { input ->
+                            outputFile.outputStream().use { out ->
+                                input.copyTo(out)
+                            }
+                        }
+                    }
+
+                    if (!outputFile.exists() || outputFile.length() == 0L) {
+                        throw IllegalStateException("Received empty MP4 video from Hugging Face.")
+                    }
+                    return@withContext outputFile
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: IllegalStateException) {
+                    throw e
+                } catch (e: Exception) {
+                    val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
+                    throw IllegalStateException("Hugging Face Video API error: $detail", e)
+                } finally {
+                    completionHandle?.dispose()
+                    runCatching { conn.disconnect() }
+                }
+            }
+            @Suppress("UNREACHABLE_CODE")
+            outputFile
+        }
+    }
+
+    private suspend fun downloadBinaryFile(
+        fileUrl: String,
+        bearerToken: String,
+        outputFile: File
+    ) {
+        val conn = (URL(fileUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 20_000
+            readTimeout = 120_000
+            instanceFollowRedirects = true
+            setRequestProperty("Authorization", "Bearer $bearerToken")
+        }
+        val completionHandle = coroutineContext[Job]?.invokeOnCompletion {
+            runCatching { conn.disconnect() }
+        }
+        try {
+            val statusCode = conn.responseCode
+            if (statusCode !in 200..299) {
+                throw IllegalStateException("Failed to download generated MP4 (HTTP $statusCode).")
+            }
+            conn.inputStream.use { input ->
+                outputFile.outputStream().use { out ->
+                    input.copyTo(out)
+                }
+            }
+        } finally {
+            completionHandle?.dispose()
+            runCatching { conn.disconnect() }
+        }
+    }
+
+    internal fun parseHuggingFaceApiError(statusCode: Int, rawError: String): String {
+        val jsonObj = runCatching { JSONObject(rawError) }.getOrNull()
+        val apiMessage = jsonObj?.optString("error").orEmpty()
+            .ifBlank { jsonObj?.optString("message").orEmpty() }
+        val estTime = jsonObj?.optDouble("estimated_time", -1.0) ?: -1.0
+        return when {
+            statusCode == 401 || statusCode == 403 ->
+                "Hugging Face ($statusCode): رمز الدخول (Token) غير صالح أو لا يملك صلاحية Inference API."
+            statusCode == 503 && estTime > 0 ->
+                "Hugging Face (503): النموذج قيد التشغيل حالياً (الوقت المتوقع ${estTime.toInt()} ثانية). أعد المحاولة الآن."
+            apiMessage.isNotBlank() ->
+                "Hugging Face ($statusCode): $apiMessage"
+            rawError.isNotBlank() ->
+                "Hugging Face ($statusCode): ${rawError.take(240)}"
+            else ->
+                "Hugging Face request failed with HTTP $statusCode."
         }
     }
 

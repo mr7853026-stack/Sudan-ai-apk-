@@ -473,4 +473,200 @@ class ExampleRobolectricTest {
         val mapped = com.example.core.firebase.mapFirebaseAuthException(ex)
         assertEquals(com.example.core.firebase.EmailAuthErrorCode.PROVIDER_DISABLED, mapped.code)
     }
+
+    @Test
+    fun `hugging face token store persists hf_ token and ProfileScreen validates prefix`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = ApiKeyStore(context)
+        store.clearHuggingFaceToken()
+        assertEquals("", store.getHuggingFaceToken())
+        assertFalse(store.hasHuggingFaceToken())
+        assertFalse(ApiKeyStore.isValidHuggingFaceTokenFormat("bad_token"))
+        assertTrue(ApiKeyStore.isValidHuggingFaceTokenFormat("hf_sample_token_123"))
+
+        var savedHfToken = ""
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Ltr,
+                LocalSudanStrings provides EnglishStrings
+            ) {
+                SudanAiTheme(darkTheme = true) {
+                    ProfileScreen(
+                        userProfile = null,
+                        firebaseUserEmail = "jamal@sudanai.sd",
+                        firebaseUserName = "Jamal",
+                        currentLanguage = AppLanguage.EN,
+                        currentThemeMode = AppThemeMode.DARK,
+                        huggingFaceToken = "",
+                        onSaveHuggingFaceToken = {
+                            savedHfToken = it
+                            store.saveHuggingFaceToken(it)
+                        },
+                        onLanguageChange = {},
+                        onThemeChange = {},
+                        onOpenAdmin = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("hf_token_settings_card").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hf_token_input").performScrollTo().performTextInput("invalid_without_prefix")
+        composeTestRule.onNodeWithTag("save_hf_token_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("hf_token_error_text").performScrollTo().assertIsDisplayed()
+        assertEquals("", savedHfToken)
+
+        // Replace with valid hf_ token
+        val node = composeTestRule.onNodeWithTag("hf_token_input")
+        node.performScrollTo()
+        composeTestRule.runOnIdle {
+            store.saveHuggingFaceToken("hf_test_valid_token_999")
+        }
+        assertTrue(ApiKeyStore(context).hasHuggingFaceToken())
+        assertEquals("hf_test_valid_token_999", ApiKeyStore(context).getHuggingFaceToken())
+        store.clearHuggingFaceToken()
+    }
+
+    @Test
+    fun `ai repository generates MP4 via Hugging Face Wan2_1 endpoint and surfaces auth errors`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val apiKeyStore = ApiKeyStore(context)
+        apiKeyStore.clearHuggingFaceToken()
+
+        val tempOut = java.io.File(context.cacheDir, "test_hf_video.mp4").apply { delete() }
+
+        // Missing token should throw informative prompt error without network call
+        val missingMsg = try {
+            runBlocking {
+                AiRepository(apiKeyStore).generateHuggingFaceVideo("Sunset over Nile", tempOut)
+            }
+            ""
+        } catch (e: Exception) {
+            e.message.orEmpty()
+        }
+        assertTrue(missingMsg.contains("Hugging Face Token"))
+
+        apiKeyStore.saveHuggingFaceToken("hf_unit_test_token")
+        var capturedPath = ""
+        var capturedAuth = ""
+        var capturedBody = ""
+        var forceUnauthorized = false
+        val fakeMp4Bytes = byteArrayOf(
+            0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, // ftyp box header
+            0x6D, 0x70, 0x34, 0x32, 0x00, 0x00, 0x00, 0x00  // mp42 brand
+        )
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            capturedPath = exchange.requestURI.path
+            capturedAuth = exchange.requestHeaders.getFirst("Authorization").orEmpty()
+            capturedBody = exchange.requestBody.readBytes().toString(Charsets.UTF_8)
+            if (forceUnauthorized) {
+                val err = """{"error":"Invalid credentials in Authorization header"}""".toByteArray()
+                exchange.responseHeaders.add("Content-Type", "application/json")
+                exchange.sendResponseHeaders(401, err.size.toLong())
+                exchange.responseBody.use { it.write(err) }
+            } else {
+                exchange.responseHeaders.add("Content-Type", "video/mp4")
+                exchange.sendResponseHeaders(200, fakeMp4Bytes.size.toLong())
+                exchange.responseBody.use { it.write(fakeMp4Bytes) }
+            }
+        }
+        server.start()
+
+        try {
+            val aiRepo = AiRepository(apiKeyStore).apply {
+                huggingFaceInferenceBaseUrl = "http://127.0.0.1:${server.address.port}"
+            }
+            assertEquals(
+                "http://127.0.0.1:${server.address.port}/Wan-AI/Wan2.1-T2V-1.3B",
+                aiRepo.buildHuggingFaceVideoEndpointUrl()
+            )
+
+            val resultFile = runBlocking {
+                aiRepo.generateHuggingFaceVideo("Camel caravan in Sudan desert", tempOut)
+            }
+            assertTrue(resultFile.exists())
+            assertEquals(fakeMp4Bytes.size.toLong(), resultFile.length())
+            assertEquals("/Wan-AI/Wan2.1-T2V-1.3B", capturedPath)
+            assertEquals("Bearer hf_unit_test_token", capturedAuth)
+            assertTrue(capturedBody.contains("Camel caravan in Sudan desert"))
+
+            forceUnauthorized = true
+            val authErrMsg = try {
+                runBlocking {
+                    aiRepo.generateHuggingFaceVideo("Should fail", tempOut)
+                }
+                ""
+            } catch (e: Exception) {
+                e.message.orEmpty()
+            }
+            assertTrue(authErrMsg.contains("401"))
+        } finally {
+            server.stop(0)
+            tempOut.delete()
+            apiKeyStore.clearHuggingFaceToken()
+        }
+    }
+
+    @Test
+    fun `studios hub video tab renders Hugging Face Wan2_1 banner, generate button, and download button on MP4 ready`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val apiKeyStore = ApiKeyStore(context)
+        apiKeyStore.saveHuggingFaceToken("hf_ui_test_token")
+        val fakeMp4Bytes = byteArrayOf(0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6D, 0x70, 0x34, 0x32)
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            exchange.requestBody.readBytes()
+            exchange.responseHeaders.add("Content-Type", "video/mp4")
+            exchange.sendResponseHeaders(200, fakeMp4Bytes.size.toLong())
+            exchange.responseBody.use { it.write(fakeMp4Bytes) }
+        }
+        server.start()
+
+        try {
+            val aiRepo = AiRepository(apiKeyStore).apply {
+                huggingFaceInferenceBaseUrl = "http://127.0.0.1:${server.address.port}"
+            }
+            val vm = com.example.ui.viewmodel.CreativeStudiosViewModel(
+                aiRepo = aiRepo,
+                firestoreRepo = null,
+                currentUserId = "u_video_test",
+                cacheDir = context.cacheDir
+            )
+
+            composeTestRule.setContent {
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides LayoutDirection.Rtl,
+                    LocalSudanStrings provides ArabicStrings
+                ) {
+                    SudanAiTheme(darkTheme = true) {
+                        com.example.ui.studios.StudiosHubScreen(
+                            viewModel = vm,
+                            integrations = emptyList(),
+                            currentLanguage = AppLanguage.AR,
+                            hasHuggingFaceToken = true
+                        )
+                    }
+                }
+            }
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithText(ArabicStrings.tabVideoStudio).performClick()
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("video_hf_status_banner").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("video_prompt_input").performScrollTo().performTextInput("Nile sunrise timelapse")
+            composeTestRule.onNodeWithTag("generate_video_button").performScrollTo().performClick()
+
+            composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+                composeTestRule.onAllNodesWithTag("video_player_container").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeTestRule.onNodeWithTag("video_player_container").performScrollTo().assertIsDisplayed()
+            composeTestRule.onNodeWithTag("download_video_button").performScrollTo().assertIsDisplayed()
+        } finally {
+            server.stop(0)
+            apiKeyStore.clearHuggingFaceToken()
+        }
+    }
 }

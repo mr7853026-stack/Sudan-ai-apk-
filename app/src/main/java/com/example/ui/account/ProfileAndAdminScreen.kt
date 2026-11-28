@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Translate
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.WorkspacePremium
+import com.example.core.config.ApiKeyStore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -103,6 +105,9 @@ fun ProfileScreen(
     customGeminiApiKey: String = "",
     onSaveGeminiApiKey: (String) -> Unit = {},
     onClearGeminiApiKey: () -> Unit = {},
+    huggingFaceToken: String = "",
+    onSaveHuggingFaceToken: (String) -> Unit = {},
+    onClearHuggingFaceToken: () -> Unit = {},
     onLanguageChange: (AppLanguage) -> Unit,
     onThemeChange: (AppThemeMode) -> Unit,
     onOpenNotifications: () -> Unit = {},
@@ -542,6 +547,168 @@ fun ProfileScreen(
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Text(strings.clearApiKeyBtn)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Hugging Face Video Token Settings (SharedPreferences)
+        var hfTokenDraft by rememberSaveable(huggingFaceToken) { mutableStateOf(huggingFaceToken) }
+        var showHfToken by remember { mutableStateOf(false) }
+        var hfTokenError by remember { mutableStateOf<String?>(null) }
+        val hasSavedHfToken = huggingFaceToken.isNotBlank()
+
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, BrandEmeraldGreen.copy(alpha = 0.55f)),
+            modifier = Modifier.testTag("hf_token_settings_card")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Movie,
+                        contentDescription = null,
+                        tint = BrandEmeraldGlow
+                    )
+                    Text(
+                        text = strings.hfTokenSettingsTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Text(
+                    text = strings.hfTokenSettingsSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (hasSavedHfToken) {
+                        BrandEmeraldGreen.copy(alpha = 0.16f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (hasSavedHfToken) BrandEmeraldGreen else MaterialTheme.colorScheme.outline
+                    )
+                ) {
+                    Text(
+                        text = if (hasSavedHfToken) {
+                            strings.hfTokenActiveBadge
+                        } else {
+                            strings.hfTokenMissingBadge
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hasSavedHfToken) BrandEmeraldGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+
+                OutlinedTextField(
+                    value = hfTokenDraft,
+                    onValueChange = {
+                        hfTokenDraft = it
+                        hfTokenError = null
+                    },
+                    label = { Text(strings.hfTokenInputLabel) },
+                    placeholder = { Text(strings.hfTokenInputPlaceholder) },
+                    isError = hfTokenError != null,
+                    singleLine = true,
+                    visualTransformation = if (showHfToken) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { showHfToken = !showHfToken },
+                            modifier = Modifier.testTag("hf_token_visibility_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (showHfToken) {
+                                    Icons.Rounded.VisibilityOff
+                                } else {
+                                    Icons.Rounded.Visibility
+                                },
+                                contentDescription = strings.hfTokenInputLabel
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("hf_token_input")
+                )
+
+                if (hfTokenError != null) {
+                    Text(
+                        text = hfTokenError.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("hf_token_error_text")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            val trimmed = hfTokenDraft.trim()
+                            when {
+                                trimmed.isEmpty() -> {
+                                    onClearHuggingFaceToken()
+                                    hfTokenError = null
+                                    Toast.makeText(context, strings.hfTokenClearedToast, Toast.LENGTH_SHORT).show()
+                                }
+                                !ApiKeyStore.isValidHuggingFaceTokenFormat(trimmed) -> {
+                                    hfTokenError = strings.hfTokenInvalidPrefixError
+                                }
+                                else -> {
+                                    hfTokenError = null
+                                    onSaveHuggingFaceToken(trimmed)
+                                    Toast.makeText(context, strings.hfTokenSavedToast, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("save_hf_token_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BrandEmeraldGreen,
+                            contentColor = BrandMatteBlack
+                        )
+                    ) {
+                        Text(strings.hfTokenSaveBtn, fontWeight = FontWeight.Bold)
+                    }
+
+                    if (hasSavedHfToken || hfTokenDraft.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                hfTokenDraft = ""
+                                hfTokenError = null
+                                onClearHuggingFaceToken()
+                                Toast.makeText(context, strings.hfTokenClearedToast, Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.testTag("clear_hf_token_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(strings.hfTokenClearBtn)
                         }
                     }
                 }

@@ -5,6 +5,60 @@ import com.example.core.config.Constants
 import com.example.core.model.AppLanguage
 import com.example.core.model.NotificationCategory
 
+data class VideoAndHfStrings(
+    val videoStudioTitle: String,
+    val videoApiStatusBannerTitle: String,
+    val videoApiStatusBannerBody: String,
+    val videoApiConnectedTitle: String,
+    val videoApiConnectedBody: String,
+    val videoModeTextToVideo: String,
+    val videoModeImageToVideo: String,
+    val videoPromptPlaceholder: String,
+    val generateVideoMp4Btn: String,
+    val generatingVideoWait: String,
+    val generateStoryboardBtn: String,
+    val downloadVideoBtn: String,
+    val videoSavedSuccess: String,
+    val videoSaveFailed: String,
+    val videoReadyTitle: String,
+    val videoReplayBtn: String,
+    val videoHistoryTitle: String,
+    val hfTokenSettingsTitle: String,
+    val hfTokenSettingsSubtitle: String,
+    val hfTokenInputLabel: String,
+    val hfTokenInputPlaceholder: String,
+    val hfTokenSaveBtn: String,
+    val hfTokenClearBtn: String,
+    val hfTokenSavedToast: String,
+    val hfTokenClearedToast: String,
+    val hfTokenInvalidPrefixError: String,
+    val hfTokenActiveBadge: String,
+    val hfTokenMissingBadge: String
+)
+
+data class AdminStrings(
+    val adminTitle: String,
+    val adminStatsUsers: String,
+    val adminStatsPro: String,
+    val adminStatsRequests: String,
+    val adminStatsConnected: String,
+    val adminTabStats: String,
+    val adminTabUsers: String,
+    val adminTabIntegrations: String,
+    val adminTabBroadcast: String,
+    val adminPublishUpdateBtn: String,
+    val adminPublishSuccess: String,
+    val adminConnectedBadge: String,
+    val adminApiRequiredBadge: String,
+    val adminToggleEnabled: String,
+    val adminSetPlanFree: String,
+    val adminSetPlanPro: String,
+    val adminSetPlanEnterprise: String,
+    val adminSuspendUser: String,
+    val adminActivateUser: String,
+    val adminAccessDenied: String
+)
+
 data class SudanStrings(
     val brandName: String,
     val brandArabic: String,
@@ -103,16 +157,7 @@ data class SudanStrings(
     val runCodeAssistant: String,
     val useAdvancedModel: String,
 
-    // Video Studio
-    val videoStudioTitle: String,
-    val videoApiStatusBannerTitle: String,
-    val videoApiStatusBannerBody: String,
-    val videoModeTextToVideo: String,
-    val videoModeImageToVideo: String,
-    val videoPromptPlaceholder: String,
-    val generateStoryboardBtn: String,
-    val renderVideoBtnDisabled: String,
-    val videoHistoryTitle: String,
+    val videoAndHf: VideoAndHfStrings,
 
     // Music Studio
     val musicStudioTitle: String,
@@ -245,30 +290,61 @@ data class SudanStrings(
     val tasbihResetBtn: String,
     val tasbihTotalLabel: String,
 
-    // Admin Dashboard
-    val adminTitle: String,
-    val adminStatsUsers: String,
-    val adminStatsPro: String,
-    val adminStatsRequests: String,
-    val adminStatsConnected: String,
-    val adminTabStats: String,
-    val adminTabUsers: String,
-    val adminTabIntegrations: String,
-    val adminTabBroadcast: String,
-    val adminPublishUpdateBtn: String,
-    val adminPublishSuccess: String,
-    val adminConnectedBadge: String,
-    val adminApiRequiredBadge: String,
-    val adminToggleEnabled: String,
-    val adminSetPlanFree: String,
-    val adminSetPlanPro: String,
-    val adminSetPlanEnterprise: String,
-    val adminSuspendUser: String,
-    val adminActivateUser: String,
-    val adminAccessDenied: String,
+    val admin: AdminStrings,
     val retryLabel: String,
     val backLabel: String
 ) {
+    val videoStudioTitle: String get() = videoAndHf.videoStudioTitle
+    val videoApiStatusBannerTitle: String get() = videoAndHf.videoApiStatusBannerTitle
+    val videoApiStatusBannerBody: String get() = videoAndHf.videoApiStatusBannerBody
+    val videoApiConnectedTitle: String get() = videoAndHf.videoApiConnectedTitle
+    val videoApiConnectedBody: String get() = videoAndHf.videoApiConnectedBody
+    val videoModeTextToVideo: String get() = videoAndHf.videoModeTextToVideo
+    val videoModeImageToVideo: String get() = videoAndHf.videoModeImageToVideo
+    val videoPromptPlaceholder: String get() = videoAndHf.videoPromptPlaceholder
+    val generateVideoMp4Btn: String get() = videoAndHf.generateVideoMp4Btn
+    val generatingVideoWait: String get() = videoAndHf.generatingVideoWait
+    val generateStoryboardBtn: String get() = videoAndHf.generateStoryboardBtn
+    val downloadVideoBtn: String get() = videoAndHf.downloadVideoBtn
+    val videoSavedSuccess: String get() = videoAndHf.videoSavedSuccess
+    val videoSaveFailed: String get() = videoAndHf.videoSaveFailed
+    val videoReadyTitle: String get() = videoAndHf.videoReadyTitle
+    val videoReplayBtn: String get() = videoAndHf.videoReplayBtn
+    val videoHistoryTitle: String get() = videoAndHf.videoHistoryTitle
+
+    val hfTokenSettingsTitle: String get() = videoAndHf.hfTokenSettingsTitle
+    val hfTokenSettingsSubtitle: String get() = videoAndHf.hfTokenSettingsSubtitle
+    val hfTokenInputLabel: String get() = videoAndHf.hfTokenInputLabel
+    val hfTokenInputPlaceholder: String get() = videoAndHf.hfTokenInputPlaceholder
+    val hfTokenSaveBtn: String get() = videoAndHf.hfTokenSaveBtn
+    val hfTokenClearBtn: String get() = videoAndHf.hfTokenClearBtn
+    val hfTokenSavedToast: String get() = videoAndHf.hfTokenSavedToast
+    val hfTokenClearedToast: String get() = videoAndHf.hfTokenClearedToast
+    val hfTokenInvalidPrefixError: String get() = videoAndHf.hfTokenInvalidPrefixError
+    val hfTokenActiveBadge: String get() = videoAndHf.hfTokenActiveBadge
+    val hfTokenMissingBadge: String get() = videoAndHf.hfTokenMissingBadge
+
+    val adminTitle: String get() = admin.adminTitle
+    val adminStatsUsers: String get() = admin.adminStatsUsers
+    val adminStatsPro: String get() = admin.adminStatsPro
+    val adminStatsRequests: String get() = admin.adminStatsRequests
+    val adminStatsConnected: String get() = admin.adminStatsConnected
+    val adminTabStats: String get() = admin.adminTabStats
+    val adminTabUsers: String get() = admin.adminTabUsers
+    val adminTabIntegrations: String get() = admin.adminTabIntegrations
+    val adminTabBroadcast: String get() = admin.adminTabBroadcast
+    val adminPublishUpdateBtn: String get() = admin.adminPublishUpdateBtn
+    val adminPublishSuccess: String get() = admin.adminPublishSuccess
+    val adminConnectedBadge: String get() = admin.adminConnectedBadge
+    val adminApiRequiredBadge: String get() = admin.adminApiRequiredBadge
+    val adminToggleEnabled: String get() = admin.adminToggleEnabled
+    val adminSetPlanFree: String get() = admin.adminSetPlanFree
+    val adminSetPlanPro: String get() = admin.adminSetPlanPro
+    val adminSetPlanEnterprise: String get() = admin.adminSetPlanEnterprise
+    val adminSuspendUser: String get() = admin.adminSuspendUser
+    val adminActivateUser: String get() = admin.adminActivateUser
+    val adminAccessDenied: String get() = admin.adminAccessDenied
+
     fun categoryLabel(category: NotificationCategory): String = when (category) {
         NotificationCategory.WELCOME -> notifCatWelcome
         NotificationCategory.DAILY_RESET -> notifCatDailyReset
@@ -375,15 +451,36 @@ val ArabicStrings = SudanStrings(
     runCodeAssistant = "تشغيل مساعد البرمجة",
     useAdvancedModel = "استخدام نموذج Gemini 4 Argon المتقدم",
 
-    videoStudioTitle = "استوديو الفيديو الذكي",
-    videoApiStatusBannerTitle = "محرك الرندر المباشر غير متصل بعد",
-    videoApiStatusBannerBody = "توليد ملفات الفيديو (MP4) يتطلب ربط واجهة برمجة فيديو خارجية (مثل Veo أو Runway) في لوحة الإدارة. يمكنك الآن استخدام مخرج المشاهد الذكي لإعداد السيناريو وأوامر الفيديو الاحترافية.",
-    videoModeTextToVideo = "نص إلى فيديو",
-    videoModeImageToVideo = "صورة إلى فيديو",
-    videoPromptPlaceholder = "صف المشهد السينمائي أو الحركة المطلوبة للفيديو...",
-    generateStoryboardBtn = "إنشاء سيناريو وأمر فيديو احترافي",
-    renderVideoBtnDisabled = "رندر الفيديو (يتطلب ربط API خارجي)",
-    videoHistoryTitle = "سجل مشاريع الفيديو",
+    videoAndHf = VideoAndHfStrings(
+        videoStudioTitle = "استوديو الفيديو الذكي (Hugging Face)",
+        videoApiStatusBannerTitle = "مطلوب إدخال مفتاح Hugging Face Token",
+        videoApiStatusBannerBody = "أدخل واحفظ مفتاح Hugging Face Token (يبدأ بـ hf_) في صفحة الحساب لتوليد ملفات الفيديو (MP4) عبر نموذج Wan-AI/Wan2.1-T2V-1.3B من https://huggingface.co.",
+        videoApiConnectedTitle = "متصل: Hugging Face (Wan-AI/Wan2.1-T2V-1.3B)",
+        videoApiConnectedBody = "يستخدم واجهة Hugging Face Inference API المجانية لتوليد ملفات فيديو MP4 وتشغيلها وتحميلها مباشرة على هاتفك.",
+        videoModeTextToVideo = "نص إلى فيديو (MP4)",
+        videoModeImageToVideo = "سيناريو من صورة",
+        videoPromptPlaceholder = "صف المشهد السينمائي أو الحركة المطلوبة للفيديو (يفضل باللغة الإنجليزية لدقة أعلى في Wan2.1)...",
+        generateVideoMp4Btn = "إنشاء فيديو (MP4)",
+        generatingVideoWait = "جاري إنشاء الفيديو عبر Wan-AI/Wan2.1-T2V-1.3B (قد يستغرق 30-120 ثانية)...",
+        generateStoryboardBtn = "إنشاء سيناريو المشاهد (اختياري)",
+        downloadVideoBtn = "تحميل الفيديو MP4",
+        videoSavedSuccess = "تم حفظ ملف الفيديو MP4 في معرض الجهاز (Movies/SudanAI) بنجاح",
+        videoSaveFailed = "تعذر حفظ ملف الفيديو على الجهاز",
+        videoReadyTitle = "الفيديو جاهز للمشاهدة والتحميل",
+        videoReplayBtn = "إعادة التشغيل",
+        videoHistoryTitle = "سجل مشاريع الفيديو",
+        hfTokenSettingsTitle = "إعدادات مفتاح الفيديو (Hugging Face Token)",
+        hfTokenSettingsSubtitle = "أدخل مفتاح Hugging Face Token (يبدأ بـ hf_) من https://huggingface.co لتشغيل صناعة الفيديو المجانية بنموذج Wan-AI/Wan2.1-T2V-1.3B.",
+        hfTokenInputLabel = "مفتاح Hugging Face Token",
+        hfTokenInputPlaceholder = "hf_...",
+        hfTokenSaveBtn = "حفظ Token",
+        hfTokenClearBtn = "مسح Token",
+        hfTokenSavedToast = "تم حفظ مفتاح Hugging Face Token في ذاكرة الهاتف بنجاح",
+        hfTokenClearedToast = "تم مسح مفتاح Hugging Face Token",
+        hfTokenInvalidPrefixError = "مفتاح Hugging Face Token يجب أن يبدأ بـ hf_ ويكون صالحاً",
+        hfTokenActiveBadge = "نشط: متصل بـ Hugging Face للفيديو",
+        hfTokenMissingBadge = "غير متصل: أضف مفتاح hf_ لتفعيل الفيديو"
+    ),
 
     musicStudioTitle = "استوديو الموسيقى الذكي",
     musicApiStatusBannerTitle = "محرك توليد الصوت المباشر غير متصل بعد",
@@ -515,26 +612,28 @@ val ArabicStrings = SudanStrings(
     tasbihResetBtn = "تصفير الجلسة",
     tasbihTotalLabel = "إجمالي التسبيحات",
 
-    adminTitle = "لوحة تحكم Sudan AI",
-    adminStatsUsers = "المستخدمون",
-    adminStatsPro = "مشتركو VIP",
-    adminStatsRequests = "إجمالي الطلبات",
-    adminStatsConnected = "خدمات متصلة",
-    adminTabStats = "الإحصائيات",
-    adminTabUsers = "المستخدمون",
-    adminTabIntegrations = "التكاملات",
-    adminTabBroadcast = "الإشعارات",
-    adminPublishUpdateBtn = "نشر تحديث / تنبيه لجميع المستخدمين",
-    adminPublishSuccess = "تم نشر الإشعار بنجاح",
-    adminConnectedBadge = "متصل",
-    adminApiRequiredBadge = "يتطلب ربط API",
-    adminToggleEnabled = "مفعّل",
-    adminSetPlanFree = "مجاني",
-    adminSetPlanPro = "Pro",
-    adminSetPlanEnterprise = "مؤسسات",
-    adminSuspendUser = "تعليق",
-    adminActivateUser = "تفعيل",
-    adminAccessDenied = "الوصول مقتصر على مسؤولي النظام فقط.",
+    admin = AdminStrings(
+        adminTitle = "لوحة تحكم Sudan AI",
+        adminStatsUsers = "المستخدمون",
+        adminStatsPro = "مشتركو VIP",
+        adminStatsRequests = "إجمالي الطلبات",
+        adminStatsConnected = "خدمات متصلة",
+        adminTabStats = "الإحصائيات",
+        adminTabUsers = "المستخدمون",
+        adminTabIntegrations = "التكاملات",
+        adminTabBroadcast = "الإشعارات",
+        adminPublishUpdateBtn = "نشر تحديث / تنبيه لجميع المستخدمين",
+        adminPublishSuccess = "تم نشر الإشعار بنجاح",
+        adminConnectedBadge = "متصل",
+        adminApiRequiredBadge = "يتطلب ربط API",
+        adminToggleEnabled = "مفعّل",
+        adminSetPlanFree = "مجاني",
+        adminSetPlanPro = "Pro",
+        adminSetPlanEnterprise = "مؤسسات",
+        adminSuspendUser = "تعليق",
+        adminActivateUser = "تفعيل",
+        adminAccessDenied = "الوصول مقتصر على مسؤولي النظام فقط."
+    ),
     retryLabel = "إعادة المحاولة",
     backLabel = "رجوع"
 )
@@ -636,15 +735,36 @@ val EnglishStrings = SudanStrings(
     runCodeAssistant = "Run Code Assistant",
     useAdvancedModel = "Use Gemini 4 Argon (Complex Reasoning)",
 
-    videoStudioTitle = "AI Video Studio",
-    videoApiStatusBannerTitle = "Direct Video Rendering API Not Connected",
-    videoApiStatusBannerBody = "Direct MP4 video synthesis requires connecting an external Video API backend (e.g., Veo or Runway) in Admin Integrations. You can use the AI Storyboard & Video Prompt Director now and save video plans to history.",
-    videoModeTextToVideo = "Text to Video",
-    videoModeImageToVideo = "Image to Video",
-    videoPromptPlaceholder = "Describe the cinematic scene, camera movement, and atmosphere...",
-    generateStoryboardBtn = "Create Cinematic Video Prompt & Storyboard",
-    renderVideoBtnDisabled = "Render Video (External API Required)",
-    videoHistoryTitle = "Video Studio History",
+    videoAndHf = VideoAndHfStrings(
+        videoStudioTitle = "AI Video Studio (Hugging Face)",
+        videoApiStatusBannerTitle = "Hugging Face Token Required",
+        videoApiStatusBannerBody = "Enter and save your Hugging Face Token (starts with hf_) in the Account screen to generate MP4 videos with Wan-AI/Wan2.1-T2V-1.3B via https://huggingface.co.",
+        videoApiConnectedTitle = "Connected: Hugging Face (Wan-AI/Wan2.1-T2V-1.3B)",
+        videoApiConnectedBody = "Generates real MP4 video clips via Hugging Face Inference API with embedded playback and direct device download.",
+        videoModeTextToVideo = "Text to Video (MP4)",
+        videoModeImageToVideo = "Image Storyboard",
+        videoPromptPlaceholder = "Describe the scene, motion, lighting, and camera movement for MP4 video generation...",
+        generateVideoMp4Btn = "Generate Video (MP4)",
+        generatingVideoWait = "Generating MP4 video via Wan-AI/Wan2.1-T2V-1.3B (30-120s)...",
+        generateStoryboardBtn = "Create Storyboard Plan (Optional)",
+        downloadVideoBtn = "Download MP4 Video",
+        videoSavedSuccess = "MP4 video saved to device gallery (Movies/SudanAI)",
+        videoSaveFailed = "Could not save MP4 video to device",
+        videoReadyTitle = "Video Ready to Play & Download",
+        videoReplayBtn = "Replay",
+        videoHistoryTitle = "Video Studio History",
+        hfTokenSettingsTitle = "Hugging Face Video Token",
+        hfTokenSettingsSubtitle = "Enter your free Hugging Face Token (starts with hf_) from https://huggingface.co to power MP4 video generation with Wan-AI/Wan2.1-T2V-1.3B.",
+        hfTokenInputLabel = "Hugging Face Token",
+        hfTokenInputPlaceholder = "hf_...",
+        hfTokenSaveBtn = "Save Token",
+        hfTokenClearBtn = "Clear Token",
+        hfTokenSavedToast = "Hugging Face Token saved to device preferences",
+        hfTokenClearedToast = "Hugging Face Token cleared",
+        hfTokenInvalidPrefixError = "Hugging Face Token must start with hf_",
+        hfTokenActiveBadge = "Active: Hugging Face Video Ready",
+        hfTokenMissingBadge = "Not Set: Add hf_ Token for Video"
+    ),
 
     musicStudioTitle = "AI Music Studio",
     musicApiStatusBannerTitle = "External Music Audio API Not Connected",
@@ -776,26 +896,28 @@ val EnglishStrings = SudanStrings(
     tasbihResetBtn = "Reset Session",
     tasbihTotalLabel = "Total Count",
 
-    adminTitle = "Sudan AI Admin Dashboard",
-    adminStatsUsers = "Total Users",
-    adminStatsPro = "VIP Users",
-    adminStatsRequests = "Total Requests",
-    adminStatsConnected = "Connected APIs",
-    adminTabStats = "Stats",
-    adminTabUsers = "Users",
-    adminTabIntegrations = "Integrations",
-    adminTabBroadcast = "Broadcast",
-    adminPublishUpdateBtn = "Publish App Update / Alert",
-    adminPublishSuccess = "Announcement published to all Sudan AI users",
-    adminConnectedBadge = "Connected",
-    adminApiRequiredBadge = "API Required",
-    adminToggleEnabled = "Enabled",
-    adminSetPlanFree = "Free",
-    adminSetPlanPro = "Pro",
-    adminSetPlanEnterprise = "Enterprise",
-    adminSuspendUser = "Suspend",
-    adminActivateUser = "Activate",
-    adminAccessDenied = "Access restricted to administrators.",
+    admin = AdminStrings(
+        adminTitle = "Sudan AI Admin Dashboard",
+        adminStatsUsers = "Total Users",
+        adminStatsPro = "VIP Users",
+        adminStatsRequests = "Total Requests",
+        adminStatsConnected = "Connected APIs",
+        adminTabStats = "Stats",
+        adminTabUsers = "Users",
+        adminTabIntegrations = "Integrations",
+        adminTabBroadcast = "Broadcast",
+        adminPublishUpdateBtn = "Publish App Update / Alert",
+        adminPublishSuccess = "Announcement published to all Sudan AI users",
+        adminConnectedBadge = "Connected",
+        adminApiRequiredBadge = "API Required",
+        adminToggleEnabled = "Enabled",
+        adminSetPlanFree = "Free",
+        adminSetPlanPro = "Pro",
+        adminSetPlanEnterprise = "Enterprise",
+        adminSuspendUser = "Suspend",
+        adminActivateUser = "Activate",
+        adminAccessDenied = "Access restricted to administrators."
+    ),
     retryLabel = "Retry",
     backLabel = "Back"
 )

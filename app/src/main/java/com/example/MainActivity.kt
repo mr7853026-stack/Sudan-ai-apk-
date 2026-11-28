@@ -265,7 +265,12 @@ private fun AuthenticatedSudanAiApp(
     )
     val studiosViewModel: CreativeStudiosViewModel = viewModel(
         key = "studios_$currentUserId",
-        factory = CreativeStudiosViewModel.provideFactory(aiRepo, firestoreRepo, currentUserId)
+        factory = CreativeStudiosViewModel.provideFactory(
+            aiRepo = aiRepo,
+            firestoreRepo = firestoreRepo,
+            currentUserId = currentUserId,
+            cacheDir = appContext.cacheDir
+        )
     )
     val voiceViewModel: VoiceAssistantViewModel = viewModel(
         key = "voice_$currentUserId",
@@ -278,6 +283,7 @@ private fun AuthenticatedSudanAiApp(
     val unreadNotifCount by mainViewModel.unreadNotificationCount.collectAsStateWithLifecycle()
     val notificationPrefs by mainViewModel.notificationPrefs.collectAsStateWithLifecycle()
     val customGeminiApiKey by apiKeyStore.customGeminiApiKey.collectAsStateWithLifecycle()
+    val huggingFaceToken by apiKeyStore.huggingFaceToken.collectAsStateWithLifecycle()
 
     val userProfile = (profileState as? UiState.Success)?.data
     val isVip = userProfile?.isVip() == true
@@ -483,6 +489,7 @@ private fun AuthenticatedSudanAiApp(
                                         viewModel = studiosViewModel,
                                         integrations = integrations,
                                         currentLanguage = language,
+                                        hasHuggingFaceToken = huggingFaceToken.isNotBlank(),
                                         unreadNotificationCount = unreadNotifCount,
                                         onOpenNotifications = { showNotificationCenter = true }
                                     )
@@ -499,6 +506,9 @@ private fun AuthenticatedSudanAiApp(
                                         customGeminiApiKey = customGeminiApiKey,
                                         onSaveGeminiApiKey = { apiKeyStore.saveGeminiApiKey(it) },
                                         onClearGeminiApiKey = { apiKeyStore.clearGeminiApiKey() },
+                                        huggingFaceToken = huggingFaceToken,
+                                        onSaveHuggingFaceToken = { apiKeyStore.saveHuggingFaceToken(it) },
+                                        onClearHuggingFaceToken = { apiKeyStore.clearHuggingFaceToken() },
                                         onLanguageChange = { mainViewModel.setLanguage(it) },
                                         onThemeChange = { mainViewModel.setThemeMode(it) },
                                         onOpenNotifications = { showNotificationCenter = true },

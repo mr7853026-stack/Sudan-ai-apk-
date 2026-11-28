@@ -71,4 +71,11 @@ object Constants {
      * TODO: Paste your real Rewarded Ad Unit ID below before publishing.
      */
     const val ADMOB_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
+
+    // =========================================================================
+    // 5. HUGGING FACE INFERENCE API (VIDEO GENERATION)
+    // =========================================================================
+    const val HUGGING_FACE_HUB_URL = "https://huggingface.co"
+    const val HUGGING_FACE_INFERENCE_BASE_URL = "https://router.huggingface.co/hf-inference/models"
+    const val HUGGING_FACE_VIDEO_MODEL = "Wan-AI/Wan2.1-T2V-1.3B"
 }

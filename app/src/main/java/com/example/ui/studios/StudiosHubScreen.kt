@@ -1,6 +1,9 @@
 package com.example.ui.studios
 
 import android.content.Context
+import android.widget.MediaController
+import android.widget.Toast
+import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,16 +28,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.viewinterop.AndroidView
+import java.io.File
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -95,6 +104,7 @@ fun StudiosHubScreen(
     viewModel: CreativeStudiosViewModel,
     integrations: List<ServiceIntegration>,
     currentLanguage: AppLanguage,
+    hasHuggingFaceToken: Boolean = false,
     unreadNotificationCount: Int = 0,
     onOpenNotifications: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -104,11 +114,12 @@ fun StudiosHubScreen(
 
     val codeState by viewModel.codeState.collectAsStateWithLifecycle()
     val videoState by viewModel.videoState.collectAsStateWithLifecycle()
+    val videoGenerationState by viewModel.videoGenerationState.collectAsStateWithLifecycle()
+    val videoStatusNote by viewModel.videoStatusNote.collectAsStateWithLifecycle()
     val musicState by viewModel.musicState.collectAsStateWithLifecycle()
     val videoRefBitmap by viewModel.videoReferenceBitmap.collectAsStateWithLifecycle()
     val creationsHistory by viewModel.creationsHistory.collectAsStateWithLifecycle()
 
-    val videoServiceConnected = integrations.firstOrNull { it.serviceKey == "video_api" }?.connected == true
     val musicServiceConnected = integrations.firstOrNull { it.serviceKey == "music_api" }?.connected == true
 
     Column(
@@ -178,10 +189,15 @@ fun StudiosHubScreen(
             )
             1 -> VideoStudioTab(
                 videoState = videoState,
-                videoServiceConnected = videoServiceConnected,
+                videoGenerationState = videoGenerationState,
+                videoStatusNote = videoStatusNote,
+                hasHuggingFaceToken = hasHuggingFaceToken,
                 referenceBitmap = videoRefBitmap,
                 history = creationsHistory.filter { it.studioType == "video" },
                 onPickBitmap = { viewModel.setVideoReferenceBitmap(it) },
+                onGenerateVideo = { prompt ->
+                    viewModel.generateHuggingFaceVideo(prompt)
+                },
                 onGenerateStoryboard = { prompt, mode ->
                     viewModel.generateVideoStoryboard(prompt, mode, currentLanguage.code)
                 }
@@ -352,10 +368,13 @@ private fun CodeStudioTab(
 @Composable
 private fun VideoStudioTab(
     videoState: UiState<String>,
-    videoServiceConnected: Boolean,
+    videoGenerationState: UiState<File>,
+    videoStatusNote: String?,
+    hasHuggingFaceToken: Boolean,
     referenceBitmap: android.graphics.Bitmap?,
     history: List<StudioCreation>,
     onPickBitmap: (android.graphics.Bitmap?) -> Unit,
+    onGenerateVideo: (String) -> Unit,
     onGenerateStoryboard: (String, String) -> Unit
 ) {
     val context = LocalContext.current
@@ -364,6 +383,8 @@ private fun VideoStudioTab(
 
     var mode by rememberSaveable { mutableStateOf("Text-to-Video") }
     var prompt by rememberSaveable { mutableStateOf("") }
+    var replayTrigger by rememberSaveable { mutableIntStateOf(0) }
+    var isSavingVideo by remember { mutableStateOf(false) }
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -384,28 +405,46 @@ private fun VideoStudioTab(
     ) {
         Text(strings.videoStudioTitle, style = MaterialTheme.typography.headlineSmall)
 
-        // Honest External API Integration Notice
+        // Hugging Face Wan-AI/Wan2.1-T2V-1.3B Status Banner
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-            border = BorderStroke(1.dp, SudanGold)
+            color = if (hasHuggingFaceToken) {
+                BrandMatteBlack
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+            },
+            border = BorderStroke(
+                1.dp,
+                if (hasHuggingFaceToken) BrandEmeraldGreen else SudanGold
+            ),
+            modifier = Modifier.testTag("video_hf_status_banner")
         ) {
             Row(
                 modifier = Modifier.padding(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                Icon(Icons.Rounded.Info, contentDescription = null, tint = SudanGold)
+                Icon(
+                    imageVector = if (hasHuggingFaceToken) Icons.Rounded.CheckCircle else Icons.Rounded.Info,
+                    contentDescription = null,
+                    tint = if (hasHuggingFaceToken) BrandEmeraldGlow else SudanGold
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = if (videoServiceConnected) "External Video API Enabled" else strings.videoApiStatusBannerTitle,
+                        text = if (hasHuggingFaceToken) strings.videoApiConnectedTitle else strings.videoApiStatusBannerTitle,
                         style = MaterialTheme.typography.titleMedium,
-                        color = SudanGold
+                        color = if (hasHuggingFaceToken) BrandEmeraldGlow else SudanGold,
+                        fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = strings.videoApiStatusBannerBody,
+                        text = if (hasHuggingFaceToken) strings.videoApiConnectedBody else strings.videoApiStatusBannerBody,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = if (hasHuggingFaceToken) TextPrimaryDark else MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Wan-AI/Wan2.1-T2V-1.3B • https://huggingface.co",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hasHuggingFaceToken) BrandEmeraldSoft else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -461,35 +500,176 @@ private fun VideoStudioTab(
             value = prompt,
             onValueChange = { prompt = it },
             placeholder = { Text(strings.videoPromptPlaceholder) },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("video_prompt_input"),
             minLines = 3,
             maxLines = 5,
             shape = RoundedCornerShape(16.dp)
         )
 
+        // Primary MP4 Video Generation Button (Hugging Face Inference API)
         Button(
+            onClick = { onGenerateVideo(prompt) },
+            enabled = prompt.isNotBlank() && videoGenerationState !is UiState.Loading,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .testTag("generate_video_button"),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = BrandEmeraldGreen,
+                contentColor = BrandMatteBlack
+            )
+        ) {
+            Icon(Icons.Rounded.Movie, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(strings.generateVideoMp4Btn, fontWeight = FontWeight.Bold)
+        }
+
+        // Optional Storyboard Helper
+        OutlinedButton(
             onClick = { onGenerateStoryboard(prompt, mode) },
             enabled = prompt.isNotBlank() && videoState !is UiState.Loading,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp),
+                .height(48.dp)
+                .testTag("generate_storyboard_button"),
             shape = RoundedCornerShape(14.dp)
         ) {
-            Icon(Icons.Rounded.Movie, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(strings.generateStoryboardBtn, fontWeight = FontWeight.Bold)
+            Text(strings.generateStoryboardBtn)
         }
 
-        // Disabled external video render button clearly marked unavailable until API connected
-        OutlinedButton(
-            onClick = {},
-            enabled = false,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Text(strings.renderVideoBtnDisabled)
+        when (videoGenerationState) {
+            is UiState.Loading -> {
+                val label = videoStatusNote ?: strings.generatingVideoWait
+                NeonShimmerBox(label = label)
+            }
+            is UiState.Error -> {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("video_error_banner")
+                ) {
+                    Text(
+                        text = videoGenerationState.message,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+            is UiState.Success -> {
+                val videoFile = videoGenerationState.data
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = BrandMatteBlack,
+                    border = BorderStroke(1.2.dp, BrandEmeraldGreen),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("video_player_container")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = strings.videoReadyTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = BrandEmeraldGlow,
+                                fontWeight = FontWeight.Bold
+                            )
+                            TextButton(
+                                onClick = { replayTrigger += 1 },
+                                modifier = Modifier.testTag("replay_video_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = strings.videoReplayBtn,
+                                    tint = BrandEmeraldGlow,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.videoReplayBtn, color = BrandEmeraldGlow)
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(240.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(BrandMatteBlack)
+                        ) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    VideoView(ctx).apply {
+                                        val controller = MediaController(ctx)
+                                        controller.setAnchorView(this)
+                                        setMediaController(controller)
+                                        setOnPreparedListener { mp ->
+                                            mp.isLooping = true
+                                            start()
+                                        }
+                                        setOnErrorListener { _, _, _ -> true }
+                                        setVideoPath(videoFile.absolutePath)
+                                        tag = "${videoFile.absolutePath}:$replayTrigger"
+                                    }
+                                },
+                                update = { view ->
+                                    val expectedTag = "${videoFile.absolutePath}:$replayTrigger"
+                                    if (view.tag != expectedTag) {
+                                        view.tag = expectedTag
+                                        view.setVideoPath(videoFile.absolutePath)
+                                        view.start()
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
+                        Button(
+                            onClick = {
+                                if (!isSavingVideo) {
+                                    isSavingVideo = true
+                                    scope.launch {
+                                        val saved = MediaHelper.saveVideoToGallery(context, videoFile, prompt)
+                                        isSavingVideo = false
+                                        Toast.makeText(
+                                            context,
+                                            if (saved) strings.videoSavedSuccess else strings.videoSaveFailed,
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                            },
+                            enabled = !isSavingVideo,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("download_video_button"),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SudanGold,
+                                contentColor = BrandMatteBlack
+                            )
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(strings.downloadVideoBtn, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            is UiState.Idle -> {}
         }
 
         when (videoState) {
