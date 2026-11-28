@@ -64,6 +64,7 @@ import com.example.core.ads.AdMobBannerBar
 import com.example.core.ads.AdMobManager
 import com.example.core.ads.RewardedAdController
 import com.example.core.ads.findActivity
+import com.example.core.config.ApiKeyStore
 import com.example.core.firebase.attemptAutoSignIn
 import com.example.core.firebase.authStateFlow
 import com.example.core.firebase.configureAppCheck
@@ -242,7 +243,8 @@ private fun AuthenticatedSudanAiApp(
         FirebaseFirestore.getInstance(appContext.getString(R.string.firestore_database_id))
     }
     val firestoreRepo = remember(firestoreDb) { FirestoreRepository(firestoreDb) }
-    val aiRepo = remember { AiRepository() }
+    val apiKeyStore = remember(appContext) { ApiKeyStore(appContext) }
+    val aiRepo = remember(apiKeyStore) { AiRepository(apiKeyStore) }
 
     val mainViewModel: MainViewModel = viewModel(
         key = "main_$currentUserId",
@@ -275,6 +277,7 @@ private fun AuthenticatedSudanAiApp(
     val notifications by mainViewModel.notificationsState.collectAsStateWithLifecycle()
     val unreadNotifCount by mainViewModel.unreadNotificationCount.collectAsStateWithLifecycle()
     val notificationPrefs by mainViewModel.notificationPrefs.collectAsStateWithLifecycle()
+    val customGeminiApiKey by apiKeyStore.customGeminiApiKey.collectAsStateWithLifecycle()
 
     val userProfile = (profileState as? UiState.Success)?.data
     val isVip = userProfile?.isVip() == true
@@ -493,6 +496,9 @@ private fun AuthenticatedSudanAiApp(
                                         currentLanguage = language,
                                         currentThemeMode = themeMode,
                                         unreadNotificationCount = unreadNotifCount,
+                                        customGeminiApiKey = customGeminiApiKey,
+                                        onSaveGeminiApiKey = { apiKeyStore.saveGeminiApiKey(it) },
+                                        onClearGeminiApiKey = { apiKeyStore.clearGeminiApiKey() },
                                         onLanguageChange = { mainViewModel.setLanguage(it) },
                                         onThemeChange = { mainViewModel.setThemeMode(it) },
                                         onOpenNotifications = { showNotificationCenter = true },

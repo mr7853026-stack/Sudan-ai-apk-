@@ -1,5 +1,6 @@
 package com.example.ui.account
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -29,6 +30,9 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,6 +65,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -94,6 +100,9 @@ fun ProfileScreen(
     currentLanguage: AppLanguage,
     currentThemeMode: AppThemeMode,
     unreadNotificationCount: Int = 0,
+    customGeminiApiKey: String = "",
+    onSaveGeminiApiKey: (String) -> Unit = {},
+    onClearGeminiApiKey: () -> Unit = {},
     onLanguageChange: (AppLanguage) -> Unit,
     onThemeChange: (AppThemeMode) -> Unit,
     onOpenNotifications: () -> Unit = {},
@@ -396,6 +405,144 @@ fun ProfileScreen(
                             onClick = { onThemeChange(AppThemeMode.LIGHT) },
                             label = { Text(strings.lightThemeLabel) }
                         )
+                    }
+                }
+            }
+        }
+
+        // Gemini API Key Settings (SharedPreferences)
+        var apiKeyDraft by rememberSaveable(customGeminiApiKey) { mutableStateOf(customGeminiApiKey) }
+        var showApiKey by remember { mutableStateOf(false) }
+        val hasSavedCustomKey = customGeminiApiKey.isNotBlank()
+
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, BrandEmeraldGreen.copy(alpha = 0.5f)),
+            modifier = Modifier.testTag("api_key_settings_card")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VpnKey,
+                        contentDescription = null,
+                        tint = SudanGold
+                    )
+                    Text(
+                        text = strings.apiSettingsTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Text(
+                    text = strings.apiSettingsSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (hasSavedCustomKey) {
+                        BrandEmeraldGreen.copy(alpha = 0.16f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (hasSavedCustomKey) BrandEmeraldGreen else MaterialTheme.colorScheme.outline
+                    )
+                ) {
+                    Text(
+                        text = if (hasSavedCustomKey) {
+                            strings.apiKeyModeCustomBadge
+                        } else {
+                            strings.apiKeyModeFirebaseBadge
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hasSavedCustomKey) BrandEmeraldGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+
+                OutlinedTextField(
+                    value = apiKeyDraft,
+                    onValueChange = { apiKeyDraft = it },
+                    label = { Text(strings.apiKeyInputLabel) },
+                    placeholder = { Text(strings.apiKeyInputPlaceholder) },
+                    singleLine = true,
+                    visualTransformation = if (showApiKey) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { showApiKey = !showApiKey },
+                            modifier = Modifier.testTag("api_key_visibility_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (showApiKey) {
+                                    Icons.Rounded.VisibilityOff
+                                } else {
+                                    Icons.Rounded.Visibility
+                                },
+                                contentDescription = strings.apiKeyInputLabel
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("api_key_input")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            onSaveGeminiApiKey(apiKeyDraft)
+                            val toastMsg = if (apiKeyDraft.isBlank()) {
+                                strings.apiKeyClearedToast
+                            } else {
+                                strings.apiKeySavedToast
+                            }
+                            Toast.makeText(context, toastMsg, Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("save_api_key_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BrandEmeraldGreen,
+                            contentColor = BrandMatteBlack
+                        )
+                    ) {
+                        Text(strings.saveApiKeyBtn, fontWeight = FontWeight.Bold)
+                    }
+
+                    if (hasSavedCustomKey || apiKeyDraft.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                apiKeyDraft = ""
+                                onClearGeminiApiKey()
+                                Toast.makeText(context, strings.apiKeyClearedToast, Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.testTag("clear_api_key_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(strings.clearApiKeyBtn)
+                        }
                     }
                 }
             }

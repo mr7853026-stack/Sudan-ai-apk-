@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.ads.AdMobBannerBar
+import com.example.core.config.ApiKeyStore
 import com.example.core.config.Constants
 import com.example.core.i18n.ArabicStrings
 import com.example.core.i18n.EnglishStrings
@@ -165,8 +166,53 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Jamal").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("api_key_settings_card").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("sign_out_button").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText(ArabicStrings.signOutLabel).assertIsDisplayed()
+    }
+
+    @Test
+    fun `api key store persists user-entered key in SharedPreferences and clears cleanly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = ApiKeyStore(context)
+        store.clearGeminiApiKey()
+        assertEquals("", store.getGeminiApiKey())
+        assertFalse(store.hasCustomGeminiApiKey())
+
+        store.saveGeminiApiKey("  user-sample-placeholder  ")
+        val reloadedStore = ApiKeyStore(context)
+        assertEquals("user-sample-placeholder", reloadedStore.getGeminiApiKey())
+        assertTrue(reloadedStore.hasCustomGeminiApiKey())
+
+        var savedCallbackValue = ""
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Ltr,
+                LocalSudanStrings provides EnglishStrings
+            ) {
+                SudanAiTheme(darkTheme = true) {
+                    ProfileScreen(
+                        userProfile = null,
+                        firebaseUserEmail = "jamal@sudanai.sd",
+                        firebaseUserName = "Jamal",
+                        currentLanguage = AppLanguage.EN,
+                        currentThemeMode = AppThemeMode.DARK,
+                        customGeminiApiKey = "",
+                        onSaveGeminiApiKey = { savedCallbackValue = it },
+                        onLanguageChange = {},
+                        onThemeChange = {},
+                        onOpenAdmin = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("api_key_input").performScrollTo().performTextInput("sample-runtime-key")
+        composeTestRule.onNodeWithTag("save_api_key_button").performScrollTo().performClick()
+        assertEquals("sample-runtime-key", savedCallbackValue)
+
+        reloadedStore.clearGeminiApiKey()
+        assertFalse(reloadedStore.hasCustomGeminiApiKey())
     }
 
     @Test
