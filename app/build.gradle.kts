@@ -20,6 +20,13 @@ android {
     versionName = "2.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    val googleServicesFile = file("google-services.json")
+    val hasWebClientId = googleServicesFile.exists() &&
+      Regex("\"client_type\"\\s*:\\s*3").containsMatchIn(googleServicesFile.readText())
+    if (!hasWebClientId) {
+      resValue("string", "default_web_client_id", "")
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
