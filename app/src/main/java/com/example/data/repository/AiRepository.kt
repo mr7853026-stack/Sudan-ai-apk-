@@ -18,6 +18,7 @@ import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -25,12 +26,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
-import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.coroutines.coroutineContext
 
 enum class ImageAspectOption(val label: String, val ratio: AspectRatio) {
     SQUARE("1:1", AspectRatio.SQUARE_1x1),
@@ -42,6 +42,14 @@ enum class ImageAspectOption(val label: String, val ratio: AspectRatio) {
 class AiRepository(
     private val apiKeyStore: ApiKeyStore? = null
 ) {
+
+    internal var restBaseUrl: String = DEFAULT_GEMINI_REST_BASE_URL
+
+    internal fun hasCustomApiKey(): Boolean =
+        !apiKeyStore?.getGeminiApiKey()?.trim().isNullOrEmpty()
+
+    internal fun buildRestEndpointUrl(modelName: String = REST_FLASH_MODEL): String =
+        "$restBaseUrl/v1beta/models/$modelName:generateContent"
 
     private val systemInstructionText = """
         You are Sudan AI (سودان AI), a world-class AI platform developed from Sudan for global users.
@@ -97,33 +105,26 @@ class AiRepository(
         }
 
         val finalPrompt = "$modePrefix$userPrompt$fileSection".trim()
-        val customApiKey = apiKeyStore?.getGeminiApiKey().orEmpty()
+        val customApiKey = apiKeyStore?.getGeminiApiKey()?.trim().orEmpty()
 
         if (customApiKey.isNotBlank()) {
-            val modelName = if (useAdvancedModel) ADVANCED_ARGON_MODEL else DEFAULT_FLASH_MODEL
-            val accumulated = StringBuilder()
-            withTimeout(60_000L) {
-                streamWithCustomGeminiKey(
+            val reply = withTimeout(45_000L) {
+                requestWithCustomGeminiKey(
                     apiKey = customApiKey,
-                    modelName = modelName,
+                    modelName = REST_FLASH_MODEL,
                     history = history,
                     finalPrompt = finalPrompt,
                     attachedBitmap = attachedBitmap
-                ) { chunk ->
-                    accumulated.append(chunk)
-                    emit(accumulated.toString())
-                }
+                )
             }
-            if (accumulated.isBlank()) {
-                throw IllegalStateException("Model returned an empty response.")
-            }
+            emit(reply)
             return@flow
         }
 
         val model = if (useAdvancedModel) argonModel else flashModel
         val recentHistory: List<Content> = history
             .takeLast(14)
-            .filter { it.text.isNotBlank() }
+            .filter { (it.sender == "user" || it.sender == "model") && it.text.isNotBlank() }
             .map { msg ->
                 val role = if (msg.sender == "user") "user" else "model"
                 content(role) { text(msg.text) }
@@ -156,17 +157,16 @@ class AiRepository(
         prompt: String,
         useAdvancedModel: Boolean = false
     ): String {
-        val customApiKey = apiKeyStore?.getGeminiApiKey().orEmpty()
+        val customApiKey = apiKeyStore?.getGeminiApiKey()?.trim().orEmpty()
         if (customApiKey.isNotBlank()) {
-            val modelName = if (useAdvancedModel) ADVANCED_ARGON_MODEL else DEFAULT_FLASH_MODEL
-            return withTimeout(60_000L) {
-                withContext(Dispatchers.IO) {
-                    generateUnaryWithCustomGeminiKey(
-                        apiKey = customApiKey,
-                        modelName = modelName,
-                        prompt = prompt
-                    )
-                }
+            return withTimeout(45_000L) {
+                requestWithCustomGeminiKey(
+                    apiKey = customApiKey,
+                    modelName = REST_FLASH_MODEL,
+                    history = emptyList(),
+                    finalPrompt = prompt,
+                    attachedBitmap = null
+                )
             }
         }
 
@@ -181,27 +181,31 @@ class AiRepository(
         }
     }
 
-    private suspend fun streamWithCustomGeminiKey(
+    private suspend fun requestWithCustomGeminiKey(
         apiKey: String,
         modelName: String,
         history: List<ChatMessage>,
         finalPrompt: String,
-        attachedBitmap: Bitmap?,
-        onChunk: suspend (String) -> Unit
-    ) {
+        attachedBitmap: Bitmap?
+    ): String = withContext(Dispatchers.IO) {
         val payload = buildRestRequestBody(
             history = history,
             finalPrompt = finalPrompt,
             attachedBitmap = attachedBitmap
         )
-        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$modelName:streamGenerateContent?alt=sse")
+        val url = URL(buildRestEndpointUrl(modelName))
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 20_000
-            readTimeout = 55_000
+            connectTimeout = 15_000
+            readTimeout = 40_000
+            doInput = true
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            setRequestProperty("Accept", "application/json")
             setRequestProperty("x-goog-api-key", apiKey)
+        }
+        val completionHandle = coroutineContext[Job]?.invokeOnCompletion {
+            runCatching { conn.disconnect() }
         }
 
         try {
@@ -212,88 +216,36 @@ class AiRepository(
 
             val statusCode = conn.responseCode
             if (statusCode !in 200..299) {
-                val errText = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val errText = (conn.errorStream ?: runCatching { conn.inputStream }.getOrNull())
+                    ?.bufferedReader(Charsets.UTF_8)
+                    ?.use { it.readText() }
+                    .orEmpty()
                 throw IllegalStateException(parseGeminiApiError(statusCode, errText))
             }
 
-            BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
-                val dataBuffer = StringBuilder()
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    if (line.startsWith("data:")) {
-                        val jsonPart = line.removePrefix("data:").trim()
-                        if (jsonPart.isNotEmpty() && jsonPart != "[DONE]") {
-                            dataBuffer.append(jsonPart)
-                        }
-                    } else if (line.isBlank() && dataBuffer.isNotEmpty()) {
-                        val chunkText = extractCandidateText(dataBuffer.toString())
-                        dataBuffer.clear()
-                        if (chunkText.isNotEmpty()) {
-                            onChunk(chunkText)
-                        }
-                    }
-                }
-                if (dataBuffer.isNotEmpty()) {
-                    val chunkText = extractCandidateText(dataBuffer.toString())
-                    if (chunkText.isNotEmpty()) {
-                        onChunk(chunkText)
-                    }
-                }
-            }
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    private fun generateUnaryWithCustomGeminiKey(
-        apiKey: String,
-        modelName: String,
-        prompt: String
-    ): String {
-        val payload = buildRestRequestBody(
-            history = emptyList(),
-            finalPrompt = prompt,
-            attachedBitmap = null
-        )
-        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent")
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 20_000
-            readTimeout = 55_000
-            doOutput = true
-            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            setRequestProperty("x-goog-api-key", apiKey)
-        }
-
-        return try {
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(payload.toString())
-                writer.flush()
-            }
-            val statusCode = conn.responseCode
-            if (statusCode !in 200..299) {
-                val errText = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                throw IllegalStateException(parseGeminiApiError(statusCode, errText))
-            }
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val text = extractCandidateText(body).trim()
-            if (text.isBlank()) {
-                throw IllegalStateException("Model returned an empty response.")
-            }
-            text
+            extractCandidateTextOrThrow(body)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IllegalStateException) {
+            throw e
+        } catch (e: Exception) {
+            val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
+            throw IllegalStateException("Gemini REST API error: $detail", e)
         } finally {
-            conn.disconnect()
+            completionHandle?.dispose()
+            runCatching { conn.disconnect() }
         }
     }
 
-    private fun buildRestRequestBody(
+    internal fun buildRestRequestBody(
         history: List<ChatMessage>,
         finalPrompt: String,
         attachedBitmap: Bitmap?
     ): JSONObject {
         val contentsArray = JSONArray()
         history.takeLast(14)
-            .filter { it.text.isNotBlank() }
+            .filter { (it.sender == "user" || it.sender == "model") && it.text.isNotBlank() }
             .forEach { msg ->
                 val role = if (msg.sender == "user") "user" else "model"
                 contentsArray.put(
@@ -342,32 +294,61 @@ class AiRepository(
         }
     }
 
-    private fun extractCandidateText(jsonString: String): String {
-        val root = runCatching { JSONObject(jsonString) }.getOrNull() ?: return ""
-        val candidates = root.optJSONArray("candidates") ?: return ""
-        if (candidates.length() == 0) return ""
-        val firstCandidate = candidates.optJSONObject(0) ?: return ""
-        val contentObj = firstCandidate.optJSONObject("content") ?: return ""
-        val parts = contentObj.optJSONArray("parts") ?: return ""
+    internal fun extractCandidateTextOrThrow(jsonString: String): String {
+        val root = runCatching { JSONObject(jsonString) }.getOrNull()
+            ?: throw IllegalStateException("Invalid JSON response from Gemini REST API.")
+
+        if (root.has("error")) {
+            throw IllegalStateException(parseGeminiApiError(0, jsonString))
+        }
+
+        val candidates = root.optJSONArray("candidates")
+        if (candidates == null || candidates.length() == 0) {
+            val blockReason = root.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
+            if (blockReason.isNotBlank()) {
+                throw IllegalStateException("Gemini blocked the prompt: $blockReason")
+            }
+            throw IllegalStateException("Gemini REST API returned no candidates.")
+        }
+
+        val firstCandidate = candidates.optJSONObject(0)
+            ?: throw IllegalStateException("Gemini REST API returned an empty candidate.")
+        val parts = firstCandidate.optJSONObject("content")?.optJSONArray("parts")
         val builder = StringBuilder()
-        for (i in 0 until parts.length()) {
-            val part = parts.optJSONObject(i) ?: continue
-            val text = part.optString("text", "")
-            if (text.isNotEmpty()) {
-                builder.append(text)
+        if (parts != null) {
+            for (i in 0 until parts.length()) {
+                val part = parts.optJSONObject(i) ?: continue
+                val text = part.optString("text", "")
+                if (text.isNotEmpty()) {
+                    builder.append(text)
+                }
             }
         }
-        return builder.toString()
+        val result = builder.toString().trim()
+        if (result.isBlank()) {
+            val finishReason = firstCandidate.optString("finishReason").orEmpty()
+            if (finishReason.isNotBlank() && finishReason != "STOP") {
+                throw IllegalStateException("Gemini returned empty text (finishReason: $finishReason).")
+            }
+            throw IllegalStateException("Gemini REST API returned an empty response.")
+        }
+        return result
     }
 
-    private fun parseGeminiApiError(statusCode: Int, rawError: String): String {
-        val apiMessage = runCatching {
-            JSONObject(rawError).optJSONObject("error")?.optString("message").orEmpty()
-        }.getOrDefault("")
-        return if (apiMessage.isNotBlank()) {
-            "Gemini API ($statusCode): $apiMessage"
-        } else {
-            "Gemini API request failed with HTTP $statusCode."
+    internal fun parseGeminiApiError(statusCode: Int, rawError: String): String {
+        val errObj = runCatching { JSONObject(rawError).optJSONObject("error") }.getOrNull()
+        val apiMessage = errObj?.optString("message").orEmpty()
+        val apiStatus = errObj?.optString("status").orEmpty()
+        val codePrefix = if (statusCode > 0) "HTTP $statusCode" else apiStatus.ifBlank { "Error" }
+        return when {
+            apiMessage.isNotBlank() && apiStatus.isNotBlank() && statusCode > 0 ->
+                "Gemini API ($codePrefix / $apiStatus): $apiMessage"
+            apiMessage.isNotBlank() ->
+                "Gemini API ($codePrefix): $apiMessage"
+            rawError.isNotBlank() ->
+                "Gemini API ($codePrefix): ${rawError.take(240)}"
+            else ->
+                "Gemini API request failed ($codePrefix)."
         }
     }
 
@@ -473,6 +454,8 @@ class AiRepository(
     }
 
     companion object {
+        private const val DEFAULT_GEMINI_REST_BASE_URL = "https://generativelanguage.googleapis.com"
+        internal const val REST_FLASH_MODEL = "gemini-2.5-flash"
         private const val DEFAULT_FLASH_MODEL = "gemini-3.8-flash"
         private const val ADVANCED_ARGON_MODEL = "gemini-4-argon"
     }

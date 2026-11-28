@@ -26,6 +26,8 @@ import com.example.core.i18n.LocalSudanStrings
 import com.example.core.i18n.stringsFor
 import com.example.core.model.AppLanguage
 import com.example.core.model.AppThemeMode
+import com.example.core.model.ChatMessage
+import com.example.core.model.ChatMode
 import com.example.core.model.NotificationCategory
 import com.example.core.model.NotificationPreferences
 import com.example.core.model.SubscriptionPlan
@@ -33,15 +35,20 @@ import com.example.core.model.UserNotification
 import com.example.core.model.UserProfile
 import com.example.core.notifications.NotificationPreferencesStore
 import com.example.core.notifications.SudanAiNotificationBitmap
+import com.example.data.repository.AiRepository
 import com.example.ui.account.ProfileScreen
 import com.example.ui.auth.AuthScreen
 import com.example.ui.components.SudanSplashScreen
 import com.example.ui.components.VipUpgradeDialog
 import com.example.ui.notifications.NotificationCenterScreen
 import com.example.ui.theme.SudanAiTheme
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import java.net.InetSocketAddress
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -373,5 +380,87 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithText(EnglishStrings.notifTabSettings).performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText(EnglishStrings.batteryEfficientTitle).assertIsDisplayed()
+    }
+
+    @Test
+    fun `ai repository reads SharedPreferences key, calls gemini-2_5-flash REST API, and returns real errors on failure`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val apiKeyStore = ApiKeyStore(context)
+        apiKeyStore.saveGeminiApiKey("test-prefs-gemini-key")
+
+        var capturedPath = ""
+        var capturedApiKeyHeader = ""
+        var returnError = false
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            capturedPath = exchange.requestURI.path
+            capturedApiKeyHeader = exchange.requestHeaders.getFirst("x-goog-api-key").orEmpty()
+            exchange.requestBody.readBytes()
+
+            val (status, body) = if (returnError) {
+                400 to """{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}"""
+            } else {
+                200 to """{"candidates":[{"content":{"parts":[{"text":"مرحباً من Sudan AI"}]}}]}"""
+            }
+            val bytes = body.toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(status, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+
+        try {
+            val aiRepo = AiRepository(apiKeyStore).apply {
+                restBaseUrl = "http://127.0.0.1:${server.address.port}"
+            }
+
+            assertEquals(
+                "http://127.0.0.1:${server.address.port}/v1beta/models/gemini-2.5-flash:generateContent",
+                aiRepo.buildRestEndpointUrl()
+            )
+
+            // Verify error bubbles are excluded from outgoing REST history
+            val payload = aiRepo.buildRestRequestBody(
+                history = listOf(
+                    ChatMessage(id = "1", sender = "user", text = "hi"),
+                    ChatMessage(id = "2", sender = "error", text = "old network error"),
+                    ChatMessage(id = "3", sender = "model", text = "hello")
+                ),
+                finalPrompt = "السلام عليكم",
+                attachedBitmap = null
+            )
+            assertEquals(3, payload.getJSONArray("contents").length())
+
+            val reply = runBlocking {
+                aiRepo.streamChatReply(
+                    history = emptyList(),
+                    userPrompt = "السلام عليكم",
+                    mode = ChatMode.CHAT
+                ).first()
+            }
+            assertEquals("مرحباً من Sudan AI", reply)
+            assertEquals("/v1beta/models/gemini-2.5-flash:generateContent", capturedPath)
+            assertEquals("test-prefs-gemini-key", capturedApiKeyHeader)
+
+            returnError = true
+            var caughtMessage = ""
+            try {
+                runBlocking {
+                    aiRepo.streamChatReply(
+                        history = emptyList(),
+                        userPrompt = "اختبار الخطأ",
+                        mode = ChatMode.CHAT
+                    ).first()
+                }
+            } catch (e: Exception) {
+                caughtMessage = e.message.orEmpty()
+            }
+            assertTrue(caughtMessage.contains("HTTP 400"))
+            assertTrue(caughtMessage.contains("API key not valid"))
+        } finally {
+            server.stop(0)
+            apiKeyStore.clearGeminiApiKey()
+        }
     }
 }

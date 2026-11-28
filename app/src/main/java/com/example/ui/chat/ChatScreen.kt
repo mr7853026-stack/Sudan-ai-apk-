@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.CircularProgressIndicator
@@ -642,23 +643,33 @@ private fun EmptyChatState(
 private fun ChatBubble(message: ChatMessage) {
     val strings = LocalSudanStrings.current
     val isUser = message.sender == "user"
+    val isError = message.sender == "error"
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
     ) {
         Surface(
-            modifier = Modifier.widthIn(max = 560.dp),
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .let { if (isError) it.testTag("chat_error_message_bubble") else it },
             shape = RoundedCornerShape(
                 topStart = 18.dp,
                 topEnd = 18.dp,
                 bottomStart = if (isUser) 18.dp else 4.dp,
                 bottomEnd = if (isUser) 4.dp else 18.dp
             ),
-            color = if (isUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+            color = when {
+                isUser -> MaterialTheme.colorScheme.primaryContainer
+                isError -> MaterialTheme.colorScheme.errorContainer
+                else -> MaterialTheme.colorScheme.surface
+            },
             border = BorderStroke(
                 1.dp,
-                if (isUser) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                else MaterialTheme.colorScheme.outline
+                when {
+                    isUser -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    isError -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.outline
+                }
             )
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
@@ -668,24 +679,42 @@ private fun ChatBubble(message: ChatMessage) {
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(bottom = 6.dp)
                     ) {
-                        SudanLogoAvatar(size = 22.dp)
-                        Text(
-                            text = strings.brandName,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        if (isError) {
+                            Icon(
+                                imageVector = Icons.Rounded.ErrorOutline,
+                                contentDescription = "Error",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = strings.brandName,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        } else {
+                            SudanLogoAvatar(size = 22.dp)
+                            Text(
+                                text = strings.brandName,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         if (!message.modelUsed.isNullOrBlank()) {
                             Text(
                                 text = "• ${message.modelUsed}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = SudanGold
+                                color = if (isError) MaterialTheme.colorScheme.onErrorContainer else SudanGold
                             )
                         }
                     }
                 }
                 FormattedAiContent(
                     text = message.text,
-                    textColor = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                    textColor = when {
+                        isUser -> MaterialTheme.colorScheme.onPrimaryContainer
+                        isError -> MaterialTheme.colorScheme.onErrorContainer
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
                 )
             }
         }
@@ -695,7 +724,9 @@ private fun ChatBubble(message: ChatMessage) {
 @Composable
 private fun StreamingBubble(text: String, statusLabel: String) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("streaming_bubble"),
         horizontalArrangement = Arrangement.Start
     ) {
         Surface(
