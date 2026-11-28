@@ -36,25 +36,33 @@ import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 private const val TAG = "AdMobManager"
 
 object AdMobManager {
-    @Volatile
-    private var initialized = false
+    private val initialized = AtomicBoolean(false)
+    private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun initialize(context: Context) {
-        if (initialized) return
-        try {
-            MobileAds.initialize(context.applicationContext) {
-                Log.d(TAG, "Google Mobile Ads SDK initialized.")
+        if (!initialized.compareAndSet(false, true)) return
+        val appContext = context.applicationContext
+        initScope.launch {
+            try {
+                MobileAds.initialize(appContext) {
+                    Log.d(TAG, "Google Mobile Ads SDK initialized.")
+                }
+            } catch (t: Throwable) {
+                initialized.set(false)
+                Log.w(TAG, "AdMob initialization skipped or unavailable: ${t.message}")
             }
-            initialized = true
-        } catch (t: Throwable) {
-            Log.w(TAG, "AdMob initialization skipped or unavailable: ${t.message}")
         }
     }
 }

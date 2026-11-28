@@ -463,4 +463,14 @@ class ExampleRobolectricTest {
             apiKeyStore.clearGeminiApiKey()
         }
     }
+
+    @Test
+    fun `firebase operation not allowed maps to provider disabled error code`() {
+        val ex = com.google.firebase.auth.FirebaseAuthException(
+            "ERROR_OPERATION_NOT_ALLOWED",
+            "This operation is not allowed. This may be because the given sign-in provider is disabled for this Firebase project."
+        )
+        val mapped = com.example.core.firebase.mapFirebaseAuthException(ex)
+        assertEquals(com.example.core.firebase.EmailAuthErrorCode.PROVIDER_DISABLED, mapped.code)
+    }
 }

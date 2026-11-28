@@ -15,6 +15,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
@@ -41,6 +42,7 @@ enum class EmailAuthErrorCode {
     USER_DISABLED,
     TOO_MANY_REQUESTS,
     NETWORK_ERROR,
+    PROVIDER_DISABLED,
     UNKNOWN
 }
 
@@ -198,7 +200,7 @@ fun sendPasswordResetEmail(
     }
 }
 
-private fun mapFirebaseAuthException(e: Exception): EmailAuthFailure {
+internal fun mapFirebaseAuthException(e: Exception): EmailAuthFailure {
     val code = when (e) {
         is FirebaseAuthWeakPasswordException -> EmailAuthErrorCode.WEAK_PASSWORD
         is FirebaseAuthUserCollisionException -> EmailAuthErrorCode.EMAIL_IN_USE
@@ -217,9 +219,24 @@ private fun mapFirebaseAuthException(e: Exception): EmailAuthFailure {
             }
         }
         is FirebaseNetworkException -> EmailAuthErrorCode.NETWORK_ERROR
+        is FirebaseAuthException -> {
+            val msg = e.message.orEmpty()
+            when {
+                e.errorCode == "ERROR_OPERATION_NOT_ALLOWED" ||
+                    msg.contains("operation is not allowed", ignoreCase = true) ||
+                    msg.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) -> EmailAuthErrorCode.PROVIDER_DISABLED
+                msg.contains("TOO_MANY_ATTEMPTS", ignoreCase = true) ||
+                    msg.contains("too-many-requests", ignoreCase = true) -> EmailAuthErrorCode.TOO_MANY_REQUESTS
+                msg.contains("USER_DISABLED", ignoreCase = true) -> EmailAuthErrorCode.USER_DISABLED
+                msg.contains("NETWORK", ignoreCase = true) -> EmailAuthErrorCode.NETWORK_ERROR
+                else -> EmailAuthErrorCode.UNKNOWN
+            }
+        }
         else -> {
             val msg = e.message.orEmpty()
             when {
+                msg.contains("operation is not allowed", ignoreCase = true) ||
+                    msg.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) -> EmailAuthErrorCode.PROVIDER_DISABLED
                 msg.contains("TOO_MANY_ATTEMPTS", ignoreCase = true) ||
                     msg.contains("too-many-requests", ignoreCase = true) -> EmailAuthErrorCode.TOO_MANY_REQUESTS
                 msg.contains("USER_DISABLED", ignoreCase = true) -> EmailAuthErrorCode.USER_DISABLED

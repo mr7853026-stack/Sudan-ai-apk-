@@ -692,5 +692,6 @@ private fun resolveEmailAuthError(failure: EmailAuthFailure, strings: SudanStrin
         EmailAuthErrorCode.USER_DISABLED -> strings.authErrorUserDisabled
         EmailAuthErrorCode.TOO_MANY_REQUESTS -> strings.authErrorTooManyRequests
         EmailAuthErrorCode.NETWORK_ERROR -> strings.authErrorNetwork
+        EmailAuthErrorCode.PROVIDER_DISABLED -> strings.authErrorProviderDisabled
         EmailAuthErrorCode.UNKNOWN -> failure.rawMessage ?: strings.authErrorInvalidCredentials
     }
